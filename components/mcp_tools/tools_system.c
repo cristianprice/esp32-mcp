@@ -79,6 +79,19 @@ static void add_chip(cJSON *o)
     }
 }
 
+/** {total, used, free, min_free, largest_block} in bytes for heap @p caps. */
+static void add_heap(cJSON *m, const char *name, uint32_t caps)
+{
+    size_t total = heap_caps_get_total_size(caps);
+    size_t free_b = heap_caps_get_free_size(caps);
+    cJSON *h = cJSON_AddObjectToObject(m, name);
+    cJSON_AddNumberToObject(h, "total", total);
+    cJSON_AddNumberToObject(h, "used", total - free_b);
+    cJSON_AddNumberToObject(h, "free", free_b);
+    cJSON_AddNumberToObject(h, "min_free", heap_caps_get_minimum_free_size(caps));
+    cJSON_AddNumberToObject(h, "largest_block", heap_caps_get_largest_free_block(caps));
+}
+
 static esp_err_t tool_device_info(const cJSON *args, mcp_result_t *res)
 {
     (void)args;
@@ -106,14 +119,8 @@ static esp_err_t tool_device_info(const cJSON *args, mcp_result_t *res)
     cJSON_AddStringToObject(f, "reset_reason", reset_reason_name(esp_reset_reason()));
 
     cJSON *m = cJSON_AddObjectToObject(o, "memory");
-    cJSON_AddNumberToObject(m, "internal_total", heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
-    cJSON_AddNumberToObject(m, "internal_free", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-    cJSON_AddNumberToObject(m, "internal_min_free",
-                            heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
-    cJSON_AddNumberToObject(m, "psram_total", heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
-    cJSON_AddNumberToObject(m, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-    cJSON_AddNumberToObject(m, "psram_largest_block",
-                            heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+    add_heap(m, "internal", MALLOC_CAP_INTERNAL);
+    add_heap(m, "psram", MALLOC_CAP_SPIRAM);
     cJSON_AddNumberToObject(m, "max_request_bytes", (double)CONFIG_MCP_MAX_BODY_KB * 1024);
     size_t lv_used, lv_max, lv_blocks, lv_fail;
     ui_engine_lv_mem_stats(&lv_used, &lv_max, &lv_blocks, &lv_fail);
@@ -147,8 +154,8 @@ static const mcp_tool_t TOOLS[] = {
                        "board (panel size, touch, camera, backlight), display (current "
                        "width/height, rotation, orientation, color depth; content = area usable "
                        "by ui_render), firmware (version, ESP-IDF, LVGL, uptime, reset reason), "
-                       "memory in bytes (internal/PSRAM total and free, UI heap, max request "
-                       "size) and a Wi-Fi summary.",
+                       "memory in bytes (internal RAM and PSRAM: total, used, free, min_free, "
+                       "largest_block; UI heap; max request size) and a Wi-Fi summary.",
         .input_schema = "{\"type\":\"object\",\"properties\":{}}",
         .fn = tool_device_info,
     },
