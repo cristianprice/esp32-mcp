@@ -8,6 +8,70 @@ static ue_gfx_image_t *widget_image(lv_obj_t *obj)
     return meta ? meta->owned[UE_OWN_WIDGET].p : NULL;
 }
 
+void ue_canvas_changed(lv_obj_t *obj)
+{
+    ue_own(obj, UE_OWN_WIDGET2, NULL, NULL);
+}
+
+void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx)
+{
+    ue_meta_t *meta = ue_meta(obj);
+    lv_obj_t *parent = lv_obj_get_parent(obj);
+    int pw = lv_obj_get_content_width(parent), ph = lv_obj_get_content_height(parent);
+    if (pw == meta->canvas_parent_w && ph == meta->canvas_parent_h) {
+        return;
+    }
+    ue_gfx_image_t *old = widget_image(obj);
+    if (!old || pw < 1 || ph < 1) {
+        return;
+    }
+    if (meta->on_rotate == 1) {
+        lv_obj_set_size(obj, old->draw.header.w, old->draw.header.h);
+    } else {
+        ue_gfx_image_t *source = meta->owned[UE_OWN_WIDGET2].p;
+        if (!source) {
+            source = old;
+        }
+        int sw = source->draw.header.w, sh = source->draw.header.h;
+        int w = pw, h = ph;
+        if (meta->on_rotate == 0) {
+            if ((int64_t)pw * sh <= (int64_t)ph * sw) {
+                h = LV_MAX(1, (int64_t)pw * sh / sw);
+            } else {
+                w = LV_MAX(1, (int64_t)ph * sw / sh);
+            }
+        }
+        ue_gfx_image_t *image = ue_gfx_create(w, h, old->draw.header.cf, ctx);
+        if (!image) {
+            lv_obj_set_size(obj, old->draw.header.w, old->draw.header.h);
+            return;
+        }
+        if (meta->on_rotate == 0) {
+            unsigned bytes = lv_color_format_get_size(source->draw.header.cf);
+            for (int y = 0; y < h; y++) {
+                const uint8_t *row = source->draw.data +
+                                     (size_t)((int64_t)y * sh / h) * source->draw.header.stride;
+                uint8_t *dest = image->draw.data + (size_t)y * image->draw.header.stride;
+                for (int x = 0; x < w; x++) {
+                    memcpy(dest + x * bytes, row + (size_t)((int64_t)x * sw / w) * bytes, bytes);
+                }
+            }
+            if (!meta->owned[UE_OWN_WIDGET2].p) {
+                source->refs++;
+                ue_own(obj, UE_OWN_WIDGET2, source, ue_gfx_release);
+            }
+        } else {
+            ue_canvas_changed(obj);
+        }
+        lv_canvas_set_draw_buf(obj, &image->draw);
+        ue_own(obj, UE_OWN_WIDGET, image, ue_gfx_release);
+        lv_obj_set_size(obj, w, h);
+    }
+    lv_obj_center(obj);
+    meta->canvas_parent_w = pw;
+    meta->canvas_parent_h = ph;
+}
+
 lv_obj_t *ue_canvas_find(const char *id, ue_ctx_t *ctx)
 {
     lv_obj_t *obj = ue_find(id);
@@ -64,12 +128,29 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     if (ctx->failed) {
         return;
     }
+    ue_meta_t *meta = ue_meta(obj);
+    const char *policy = ue_get_str(node, "on_rotate", ctx);
+    if (policy) {
+        if (!strcmp(policy, "scale")) {
+            meta->on_rotate = 0;
+        } else if (!strcmp(policy, "keep")) {
+            meta->on_rotate = 1;
+        } else if (!strcmp(policy, "clear")) {
+            meta->on_rotate = 2;
+        } else {
+            ue_fail(ctx, "'on_rotate' must be scale, keep or clear");
+        }
+    }
+    if (ctx->failed) {
+        return;
+    }
     if (!old || w != old->draw.header.w || h != old->draw.header.h ||
         cf != old->draw.header.cf) {
         ue_gfx_image_t *image = ue_gfx_create(w, h, cf, ctx);
         if (!image) {
             return;
         }
+        ue_canvas_changed(obj);
         lv_canvas_set_draw_buf(obj, &image->draw);
         ue_own(obj, UE_OWN_WIDGET, image, ue_gfx_release);
         lv_obj_set_size(obj, w, h);
@@ -78,6 +159,7 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
         }
     }
     if (ue_get(node, "bg")) {
+        ue_canvas_changed(obj);
         lv_color_t color = lv_color_black();
         lv_opa_t opa = LV_OPA_COVER;
         if (cJSON_IsString(ue_get(node, "bg")) &&
@@ -103,7 +185,10 @@ static void gfx_describe(lv_obj_t *obj, cJSON *out)
         cJSON_AddStringToObject(out, "format", image->draw.header.cf == LV_COLOR_FORMAT_RGB565 ?
                                 "rgb565" : "argb8888");
         cJSON_AddNumberToObject(out, "buffer_bytes", image->draw.data_size);
-
+        if (lv_obj_check_type(obj, &lv_canvas_class)) {
+            static const char *const policies[] = {"scale", "keep", "clear"};
+            cJSON_AddStringToObject(out, "on_rotate", policies[ue_meta(obj)->on_rotate]);
+        }
     }
 }
 
@@ -144,14 +229,15 @@ static void image_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     }
 }
 
-static const char *const CANVAS_PROPS[] = {"format", "bg", NULL};
+static const char *const CANVAS_PROPS[] = {"format", "bg", "on_rotate", NULL};
 static const char *const IMAGE_PROPS[] = {
     "src", "ref", "zoom", "angle", "pivot_x", "pivot_y", "inner_align", NULL,
 };
 
 static const ue_widget_t WIDGETS[] = {
     {.type = "canvas", .desc = "Pixel canvas: format rgb565|argb8888, bg color|transparent. "
-     "w/h allocate the pixel buffer (max 2048 each); resizing clears pixels. Use canvas_* tools.",
+     "w/h allocate the pixel buffer (max 2048 each); explicit resizing clears pixels. "
+     "on_rotate: scale (default, aspect-fit), keep or clear. Use canvas_* tools.",
      .create = lv_canvas_create, .apply = canvas_apply, .describe = gfx_describe,
      .props = CANVAS_PROPS, .no_children = true},
     {.type = "image", .desc = "Image from base64 src (PNG/JPEG/BMP or data URL) or loaded ref. "

@@ -435,10 +435,17 @@ void ue_apply_common(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     }
 
     if ((j = ue_get(node, "layout")) && ue_enum(j, LAYOUTS, &e, ctx, "layout")) {
+        if (ue_meta(obj)) {
+            ue_meta(obj)->auto_flow = 0;
+        }
         apply_layout(obj, e);
     }
     if ((j = ue_get(node, "flow"))) {
         const char *s = cJSON_GetStringValue(j);
+        if (ue_meta(obj)) {
+            ue_meta(obj)->auto_flow = s && !strcmp(s, "auto") ? 1 :
+                                      s && !strcmp(s, "auto_wrap") ? 2 : 0;
+        }
         if (s && strcmp(s, "auto") == 0) {
             lv_obj_set_flex_flow(obj, ue_landscape() ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
         } else if (s && strcmp(s, "auto_wrap") == 0) {

@@ -463,7 +463,7 @@ cJSON *ui_engine_canvas_draw(const cJSON *args, ui_engine_report_t *rep)
         cJSON *node = cJSON_CreateObject();
         cJSON_AddStringToObject(node, "type", "canvas");
         cJSON_AddStringToObject(node, "id", id);
-        static const char *const props[] = {"w", "h", "format", "bg"};
+        static const char *const props[] = {"w", "h", "format", "bg", "on_rotate"};
         for (size_t i = 0; i < sizeof(props) / sizeof(props[0]); i++) {
             const cJSON *value = ue_get(args, props[i]);
             if (value) {
@@ -483,6 +483,7 @@ cJSON *ui_engine_canvas_draw(const cJSON *args, ui_engine_report_t *rep)
     int done = 0;
     const cJSON *op;
     if (canvas) {
+        ue_canvas_changed(canvas);
         cJSON_ArrayForEach(op, ops) {
             snprintf(ctx.path, sizeof(ctx.path), "ops[%d]", done);
             if (!cJSON_IsObject(op)) {
@@ -537,6 +538,7 @@ cJSON *ui_engine_canvas_set_pixels(const cJSON *args, ui_engine_report_t *rep)
     if (!canvas) {
         goto end;
     }
+    ue_canvas_changed(canvas);
     lv_draw_buf_t *buf = lv_canvas_get_draw_buf(canvas);
     int x = ue_gfx_int(args, "x", 0, -COORD_LIMIT, COORD_LIMIT, &ctx);
     int y = ue_gfx_int(args, "y", 0, -COORD_LIMIT, COORD_LIMIT, &ctx);

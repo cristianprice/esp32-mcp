@@ -101,7 +101,9 @@ void ui_engine_image_free(ui_engine_image_t *image);
  */
 cJSON *ui_engine_display_info(void);
 
-/** Non-consuming cursor-based polling of input events. */
+/** Display controls, layout diagnostics, and non-consuming event polling. */
+cJSON *ui_engine_display_set(const cJSON *args, ui_engine_report_t *rep);
+cJSON *ui_engine_layout_report(ui_engine_report_t *rep);
 cJSON *ui_engine_get_events(const cJSON *args, ui_engine_report_t *rep);
 
 /** @brief LVGL heap usage (bytes / live blocks / failed allocations). */

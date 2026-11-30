@@ -34,3 +34,6 @@ void ui_show_home(void);
 
 /** The persistent home screen (never deleted). */
 lv_obj_t *ui_home_screen(void);
+
+/** Restores display settings before theme/screens are created; display lock held. */
+void ui_display_restore(void);

@@ -51,6 +51,9 @@ typedef struct {
     char id[UE_ID_MAX];
     const struct ue_widget *w;
     uint32_t events;
+    uint8_t auto_flow;
+    uint8_t on_rotate;
+    int32_t canvas_parent_w, canvas_parent_h;
     ue_owned_t owned[UE_OWNED_MAX];
 } ue_meta_t;
 
@@ -58,6 +61,9 @@ void ue_events_attach(lv_obj_t *obj);
 void ue_events_screen_attach(lv_obj_t *obj);
 void ue_events_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx);
 void ue_events_rotation(void);
+void ue_relayout(ue_ctx_t *ctx);
+void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx);
+void ue_canvas_changed(lv_obj_t *obj);
 
 /** Widget type registry entry. */
 typedef struct ue_widget {

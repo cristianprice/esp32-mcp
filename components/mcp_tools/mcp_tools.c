@@ -39,7 +39,8 @@ esp_err_t mcp_tools_register_all(void)
              "For free-form graphics use canvas_draw / canvas_set_pixels. "
              "canvas_load_image loads reusable PNG/JPEG/BMP refs. "
              "ui_screenshot and canvas_get_image return JPEG image content. "
-             "ui_get_events polls widget/canvas touch events.",
+             "Read display_get before drawing; display_set rotates the display. "
+             "ui_get_events polls widget/canvas touch events; ui_layout_report checks layouts.",
              caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "");
     mcp_server_set_instructions(instr);
 
@@ -48,9 +49,10 @@ esp_err_t mcp_tools_register_all(void)
     esp_err_t e3 = tools_ui_register();
     esp_err_t e4 = tools_gfx_register();
     esp_err_t e5 = tools_events_register();
+    esp_err_t e6 = tools_display_register();
     if (err == ESP_OK) {
         err = e2 != ESP_OK ? e2 : e3 != ESP_OK ? e3 : e4 != ESP_OK ? e4 :
-              e5;
+              e5 != ESP_OK ? e5 : e6;
     }
     ESP_LOGI(TAG, "tools registered (%s)", esp_err_to_name(err));
     return err;

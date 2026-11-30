@@ -98,6 +98,7 @@ esp_err_t ui_init(ui_action_cb_t cb, void *user_ctx)
         return ESP_ERR_TIMEOUT;
     }
     /* Order matters: the theme sizes everything, and screens need the toolbar height. */
+    ui_display_restore();
     ui_theme_init();
     ui_toolbar_create();
     s_home = screen_home_create();

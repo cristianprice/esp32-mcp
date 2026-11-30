@@ -217,7 +217,6 @@ void app_main(void)
     ESP_ERROR_CHECK(board_display_start());
     log_mem("display");
     ESP_ERROR_CHECK(ui_init(on_action, NULL));
-    board_backlight_set(100);
     log_mem("ui");
 
     /* Not fatal: without Wi-Fi the device still runs its local UI. */

@@ -14,6 +14,7 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "board_api.h"
 #include "sdkconfig.h"
 #include "ue_internal.h"
 #include "ue_gfx.h"
@@ -227,6 +228,38 @@ bool ue_begin(ue_ctx_t *ctx, bool show)
 void ue_end(void)
 {
     ui_unlock();
+}
+
+static void reflow(lv_obj_t *obj, ue_ctx_t *ctx)
+{
+    ue_meta_t *meta = ue_meta(obj);
+    if (meta && meta->auto_flow) {
+        lv_flex_flow_t flow = ue_landscape() ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN;
+        if (meta->auto_flow == 2) {
+            flow |= LV_FLEX_WRAP;
+        }
+        lv_obj_set_flex_flow(obj, flow);
+    }
+    lv_obj_update_layout(obj);
+    if (meta && !strcmp(meta->w->type, "canvas")) {
+        ui_engine_report_t rep = {0};
+        ue_ctx_t canvas_ctx = {.rep = &rep};
+        ue_canvas_rotate(obj, &canvas_ctx);
+        if (canvas_ctx.failed) {
+            ue_warn(ctx, "canvas '%s' kept its previous pixels: %s", meta->id, rep.error);
+        }
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) {
+        reflow(lv_obj_get_child(obj, i), ctx);
+    }
+}
+
+void ue_relayout(ue_ctx_t *ctx)
+{
+    if (s_scr) {
+        reflow(s_scr, ctx);
+        lv_obj_update_layout(s_scr);
+    }
 }
 
 /* ---- Validation --------------------------------------------------------- */
@@ -767,6 +800,7 @@ cJSON *ui_engine_display_info(void)
     cJSON_AddNumberToObject(o, "width", w);
     cJSON_AddNumberToObject(o, "height", h);
     cJSON_AddNumberToObject(o, "rotation", rot);
+    cJSON_AddNumberToObject(o, "brightness", board_backlight_get());
     cJSON_AddStringToObject(o, "orientation",
                             w > h ? "landscape" : (w < h ? "portrait" : "square"));
     cJSON *c = cJSON_AddObjectToObject(o, "content");

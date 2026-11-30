@@ -90,6 +90,12 @@ void board_display_unlock(void);
  */
 esp_err_t board_backlight_set(int percent);
 
+/** Current configured backlight percentage. */
+int board_backlight_get(void);
+
+/** Sets panel and LVGL rotation together (0/90/180/270). Display lock must be held. */
+esp_err_t board_display_set_rotation(unsigned degrees);
+
 /** Runs in a board task, after a debounced PWR press and release (not in an ISR). */
 typedef void (*board_power_button_cb_t)(void *user_ctx);
 

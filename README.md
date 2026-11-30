@@ -73,7 +73,7 @@ features a board does not have (for example, no camera tools without a camera).
 | Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | ✅ Done, verified on hardware (32 widget types) |
 | Canvas drawing, bulk pixels, PNG/JPEG/BMP images, JPEG screenshots | ✅ Done, verified on hardware |
 | PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
-| Orientation-aware layout and drawing | 📋 Planned |
+| Display rotation/brightness, adaptive flex layouts, canvas scaling, layout diagnostics | ✅ Done, verified on hardware |
 | Touch events for the LLM | ✅ Done, verified on hardware |
 | Camera capture tools | 📋 Planned |
 | ESP32-S3 board port | 📋 Planned |
@@ -166,6 +166,8 @@ Available tools:
 | `canvas_load_image` / `canvas_unload_image` | Load PNG/JPEG/BMP data into a reusable named reference, or release it |
 | `canvas_get_image` | Return canvas pixels as an MCP JPEG image, with optional crop/downscale |
 | `ui_screenshot` | Return the active screen or one widget and its children as an MCP JPEG image |
+| `display_get` / `display_set` | Current geometry/brightness; rotate, change brightness, and optionally persist settings |
+| `ui_layout_report` | Heuristically report parent overflow, sibling overlap and clipped labels |
 | `ui_get_events` | Non-consuming cursor-based polling of widget/canvas touch events |
 
 ### LVGL widgets
@@ -269,17 +271,26 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
 }
 ```
 
-### Screen orientation (planned)
+### Screen orientation
 
 - The LLM is told the width, height, rotation, orientation and the usable area
   below the toolbar before it designs a layout.
-- `display_set` rotates the screen (0/90/180/270 or `portrait`/`landscape`);
-  touch stays aligned and the setting is saved.
-- Layouts adapt automatically: percent units, `"flow": "auto"` (row in
-  landscape, column in portrait) and per-orientation property overrides.
-- Canvases can be redrawn, scaled, kept or cleared on rotation.
-- `ui_layout_report` warns about overflowing, overlapping or clipped widgets.
+- `display_set` accepts `rotation: 0|90|180|270` or `orientation: "portrait"|"landscape"`,
+  plus `brightness: 0..100`. Rotation and brightness persist by default;
+  `persist: false` makes temporary changes without overwriting saved settings.
+  Settings are restored before the first screen is created. The two landscape
+  directions are 90 and 270; use the one matching how the device is held.
+- Percent units and `"flow": "auto"` / `"auto_wrap"` adapt on rotation.
+  Home, toolbar and Wi-Fi screens use responsive layouts.
+- Canvas `on_rotate` defaults to `"scale"`: aspect-fit the artwork into its
+  parent's new content area and center it. An original pixel buffer is retained
+  until the next drawing/pixel modification, avoiding cumulative scaling loss.
+  `"keep"` centers the original buffer without resizing; `"clear"` resizes to
+  the parent and clears. Explicit `ui_update` resizing still clears pixels.
+- `ui_layout_report` reports up to 64 overflow, overlap or clipped-label issues;
+  intentional overlays and scrolling content may also be reported.
 - A `display_rotated` event tells the LLM to re-check its layout.
+- Per-orientation property overrides and replayable canvas display lists remain planned.
 
 ### Touch events
 
@@ -305,7 +316,6 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
 ### System (planned)
 
 - `device_info`: board, chip, memory, firmware version, display and capabilities.
-- `display_get` / `display_set`: brightness and orientation.
 - `device_reboot`.
 
 ---

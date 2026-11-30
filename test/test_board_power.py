@@ -55,6 +55,7 @@ int gpio_get_level(int);
 void vTaskDelay(int);
 int xTaskCreate(void (*)(void *), const char *, int, void *, int, void **);
 int board_backlight_set(int);
+int board_backlight_get(void);
 """
 
 HARNESS = r"""
@@ -113,6 +114,7 @@ int xTaskCreate(void (*task)(void *), const char *name, int stack, void *arg,
     return pdPASS;
 }
 int board_backlight_set(int value) { brightness = value; return ESP_OK; }
+int board_backlight_get(void) { return brightness; }
 
 #include "board_power.c"
 
@@ -143,13 +145,14 @@ int main(int argc, char **argv)
         assert(board_power_off() == ESP_ERR_TIMEOUT);
         assert(brightness == 100 && written[0] == 0);
         read_error = 0;
+        brightness = 37;
         write_error = ESP_ERR_TIMEOUT;
         assert(board_power_off() == ESP_ERR_TIMEOUT);
-        assert(brightness == 100);
+        assert(brightness == 37);
         write_error = 0;
         assert(board_power_off() == ESP_ERR_TIMEOUT); /* Simulated power stays on. */
         assert(written[0] == 0x10 && written[1] == 0xa5);
-        assert(brightness == 100);
+        assert(brightness == 37);
     } else if (!strcmp(argv[1], "init_failure")) {
         chip_id = 0;
         assert(board_power_start(on_press, &callbacks) == ESP_ERR_NOT_SUPPORTED);

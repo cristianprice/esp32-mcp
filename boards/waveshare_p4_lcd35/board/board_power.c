@@ -117,6 +117,7 @@ esp_err_t board_power_off(void)
     uint8_t config = 0;
     ESP_RETURN_ON_ERROR(pmic_read(PMIC_COMMON_CONFIG_REG, &config), TAG, "PMIC read failed");
     ESP_LOGI(TAG, "powering off; press PWR to boot again");
+    int brightness = board_backlight_get();
     board_backlight_set(0);
     /* Preserve charging, rail voltages, and all unrelated PMIC configuration. */
     const uint8_t command[] = {PMIC_COMMON_CONFIG_REG, config | PMIC_SOFT_OFF};
@@ -126,6 +127,6 @@ esp_err_t board_power_off(void)
         ESP_LOGE(TAG, "PMIC accepted shutdown but the board is still powered");
         err = ESP_ERR_TIMEOUT;
     }
-    board_backlight_set(100);
+    board_backlight_set(brightness);
     return err;
 }

@@ -14,12 +14,46 @@
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
 #include "esp_heap_caps.h"
+#include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
 static const char *TAG = "board";
+static int s_brightness = 100;
+
+static esp_err_t panel_rotation(unsigned degrees)
+{
+    esp_lcd_panel_handle_t panel = bsp_display_get_panel_handle();
+    esp_err_t err = esp_lcd_panel_swap_xy(panel, degrees == 90 || degrees == 270);
+    if (err == ESP_OK) {
+        /* Native portrait has MX set by the BSP. Keep touch in native coordinates;
+         * LVGL applies the corresponding clockwise input transform exactly once. */
+        err = esp_lcd_panel_mirror(panel, degrees == 0 || degrees == 90,
+                                  degrees == 90 || degrees == 180);
+    }
+    return err;
+}
+
+esp_err_t board_display_set_rotation(unsigned degrees)
+{
+    if (degrees > 270 || degrees % 90) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    lv_display_t *display = lv_display_get_default();
+    if (!display || !bsp_display_get_panel_handle()) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    unsigned old = (unsigned)lv_display_get_rotation(display) * 90;
+    esp_err_t err = panel_rotation(degrees);
+    if (err != ESP_OK) {
+        panel_rotation(old);
+        return err;
+    }
+    lv_display_set_rotation(display, degrees / 90);
+    return ESP_OK;
+}
 
 /* Capabilities reported to the rest of the firmware. Resolution comes from the
  * BSP so it always matches the panel driver configuration. */
@@ -85,12 +119,21 @@ void board_display_unlock(void)
 
 esp_err_t board_backlight_set(int percent)
 {
+    if (percent < 0 || percent > 100) {
+        return ESP_ERR_INVALID_ARG;
+    }
     /* LEDC PWM duty, 0..100 %. */
     esp_err_t err = bsp_display_brightness_set(percent);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "backlight %d%% failed: %s", percent, esp_err_to_name(err));
     } else {
+        s_brightness = percent;
         ESP_LOGD(TAG, "backlight %d%%", percent);
     }
     return err;
+}
+
+int board_backlight_get(void)
+{
+    return s_brightness;
 }

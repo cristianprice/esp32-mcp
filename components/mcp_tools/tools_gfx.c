@@ -122,6 +122,7 @@ static const mcp_tool_t TOOLS[] = {
       "(4 bytes/pixel). Canvas/image pixels share a PSRAM budget (ui_list_widgets.graphics).",
      .input_schema = OBJECT ID "\"parent\":{\"type\":\"string\"}," GEOMETRY ","
       "\"format\":{\"enum\":[\"rgb565\",\"argb8888\"]},"
+      "\"on_rotate\":{\"enum\":[\"scale\",\"keep\",\"clear\"],\"default\":\"scale\"},"
       "\"bg\":{\"type\":\"string\",\"description\":\"Color or transparent\"},"
       "\"style\":{\"type\":\"object\"}}}"},
     {.name = "canvas_draw", .fn = tool_canvas_draw,
