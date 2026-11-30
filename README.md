@@ -74,7 +74,7 @@ features a board does not have (for example, no camera tools without a camera).
 | Canvas drawing, bulk pixels, PNG/JPEG/BMP images, JPEG screenshots | ✅ Done, verified on hardware |
 | PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
 | Orientation-aware layout and drawing | 📋 Planned |
-| Touch events for the LLM | 📋 Planned |
+| Touch events for the LLM | ✅ Done, verified on hardware |
 | Camera capture tools | 📋 Planned |
 | ESP32-S3 board port | 📋 Planned |
 
@@ -166,6 +166,7 @@ Available tools:
 | `canvas_load_image` / `canvas_unload_image` | Load PNG/JPEG/BMP data into a reusable named reference, or release it |
 | `canvas_get_image` | Return canvas pixels as an MCP JPEG image, with optional crop/downscale |
 | `ui_screenshot` | Return the active screen or one widget and its children as an MCP JPEG image |
+| `ui_get_events` | Non-consuming cursor-based polling of widget/canvas touch events |
 
 ### LVGL widgets
 
@@ -280,11 +281,20 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
 - `ui_layout_report` warns about overflowing, overlapping or clipped widgets.
 - A `display_rotated` event tells the LLM to re-check its layout.
 
-### Touch events (planned)
+### Touch events
 
-- Widgets with an `id` report `clicked`, `value_changed` and `long_pressed`;
-  raw touches on a canvas report coordinates.
-- `ui_get_events` returns events since a cursor, with optional long polling.
+- Widgets with an `id` default to `clicked`, `value_changed` and `long_pressed`.
+  An `events` array replaces subscriptions; `[]` disables them. Other names:
+  `focused`, `defocused`, `ready`, `cancel`, `touch`.
+- Canvases also default to `touch`: press coordinates are relative to the canvas.
+  Presses on blank app-screen content produce `root` touch events.
+- `ui_get_events` accepts exclusive `since` (default 0) and `wait_ms` (0..10000).
+  Use the returned `next` cursor for the next poll; `dropped` counts overwritten
+  events. The bounded 64-entry ring is non-consuming and supports multiple clients.
+  Cursors reset at reboot.
+- Long polling does not lock the display, but other MCP commands wait in the
+  serialized command queue. Numeric controls include a `value`; text, including
+  passwords, is never queued. Programmatic updates do not emit input events.
 
 ### Camera (planned)
 

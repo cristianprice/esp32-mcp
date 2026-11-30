@@ -26,7 +26,7 @@ esp_err_t tools_register_array(const mcp_tool_t *tools, size_t count)
 esp_err_t mcp_tools_register_all(void)
 {
     const board_caps_t *caps = board_get_caps();
-    char instr[1024];
+    char instr[1536];
     snprintf(instr, sizeof(instr),
              "You control an ESP32 device (board '%s') with a %ux%u touch display%s. "
              "Call device_info first to learn its capabilities and state. "
@@ -38,7 +38,8 @@ esp_err_t mcp_tools_register_all(void)
              "ui_animate moves, fades, rotates or fills widgets. "
              "For free-form graphics use canvas_draw / canvas_set_pixels. "
              "canvas_load_image loads reusable PNG/JPEG/BMP refs. "
-             "ui_screenshot and canvas_get_image return JPEG image content.",
+             "ui_screenshot and canvas_get_image return JPEG image content. "
+             "ui_get_events polls widget/canvas touch events.",
              caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "");
     mcp_server_set_instructions(instr);
 
@@ -46,8 +47,10 @@ esp_err_t mcp_tools_register_all(void)
     esp_err_t e2 = tools_wifi_register();
     esp_err_t e3 = tools_ui_register();
     esp_err_t e4 = tools_gfx_register();
+    esp_err_t e5 = tools_events_register();
     if (err == ESP_OK) {
-        err = e2 != ESP_OK ? e2 : e3 != ESP_OK ? e3 : e4;
+        err = e2 != ESP_OK ? e2 : e3 != ESP_OK ? e3 : e4 != ESP_OK ? e4 :
+              e5;
     }
     ESP_LOGI(TAG, "tools registered (%s)", esp_err_to_name(err));
     return err;

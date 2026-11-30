@@ -183,6 +183,7 @@ static void create_root(void)
     s_root = lv_obj_create(s_scr);
     lv_obj_remove_style_all(s_root);
     lv_obj_set_size(s_root, lv_pct(100), lv_pct(100));
+    ue_events_screen_attach(s_root);
 }
 
 static void ensure_screen(void)
@@ -384,6 +385,7 @@ static bool attach_meta(lv_obj_t *obj, const ue_widget_t *w, const char *id)
     }
     lv_obj_set_user_data(obj, m);
     lv_obj_add_event_cb(obj, meta_delete_cb, LV_EVENT_DELETE, m);
+    ue_events_attach(obj);
     return true;
 }
 

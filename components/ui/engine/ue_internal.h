@@ -50,8 +50,14 @@ typedef struct {
     uint32_t magic;  /**< UE_META_MAGIC. */
     char id[UE_ID_MAX];
     const struct ue_widget *w;
+    uint32_t events;
     ue_owned_t owned[UE_OWNED_MAX];
 } ue_meta_t;
+
+void ue_events_attach(lv_obj_t *obj);
+void ue_events_screen_attach(lv_obj_t *obj);
+void ue_events_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx);
+void ue_events_rotation(void);
 
 /** Widget type registry entry. */
 typedef struct ue_widget {

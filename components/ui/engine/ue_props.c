@@ -482,7 +482,5 @@ void ue_apply_common(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     if ((j = ue_get(node, "styles"))) {
         ue_apply_styles(obj, j, ctx);
     }
-    if (ue_get(node, "events")) {
-        ue_warn(ctx, "'events' are accepted but not delivered to the client yet");
-    }
+    ue_events_apply(obj, node, ctx);
 }

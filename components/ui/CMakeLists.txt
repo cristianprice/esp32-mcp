@@ -41,6 +41,8 @@ idf_component_register(SRCS "ui.c"
                             "engine/ue_gfx.c"
                             "engine/ue_w_gfx.c"
                             "engine/ue_canvas.c"
+                            "engine/ue_events.c"
+                            "engine/ue_event_ring.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "priv_include" "engine"
                        REQUIRES board_api json
