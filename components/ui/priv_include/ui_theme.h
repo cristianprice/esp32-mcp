@@ -16,10 +16,12 @@ typedef struct {
     lv_color_t text;      /**< Default text color. */
     lv_color_t ok;        /**< "Link up" / healthy state. */
     lv_color_t off;       /**< "Link down" / inactive state. */
-    lv_color_t primary;   /**< Default action button color. */
+    lv_color_t primary;   /**< Default action button outline/label color. */
     lv_color_t danger;    /**< Destructive/stop action color. */
     const lv_font_t *font_symbol;   /**< Large font for button symbols (falls back to the default font). */
     const lv_font_t *font_caption;  /**< Font for button captions. */
+    int32_t border_w;     /**< Outline width of buttons and the toolbar underline (min 2 px). */
+    lv_opa_t press_opa;   /**< Fill opacity of a button while pressed (otherwise transparent). */
     int32_t pad;          /**< Base spacing unit, about 1/40 of the shorter screen side (min 4 px). */
     int32_t action_size;  /**< Side length of a square action button (40 % of the shorter side). */
 } ui_theme_t;

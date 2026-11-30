@@ -13,4 +13,5 @@ idf_component_register(SRCS "ui.c"
                             "screens/screen_home.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "priv_include"
-                       REQUIRES board_api)
+                       REQUIRES board_api
+                       PRIV_REQUIRES log)

@@ -1,0 +1,28 @@
+menu "Wi-Fi manager"
+
+    config WIFI_MGR_AP_SSID
+        string "Default soft-AP SSID"
+        default "ESP32-MCP"
+        help
+            Hotspot name used when no configuration is saved. Can be changed
+            later at runtime (Wi-Fi screen / MCP tools).
+
+    config WIFI_MGR_AP_CHANNEL
+        int "Default soft-AP channel"
+        range 1 13
+        default 6
+
+    config WIFI_MGR_AP_MAX_CONN
+        int "Max soft-AP clients"
+        range 1 10
+        default 4
+
+    config WIFI_MGR_STA_TIMEOUT_S
+        int "Station connect timeout before soft-AP fallback (s)"
+        range 5 300
+        default 20
+        help
+            If the saved mode is station-only and no IP is obtained in this
+            time, the soft-AP is started as well so the device stays reachable.
+
+endmenu

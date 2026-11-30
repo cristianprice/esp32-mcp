@@ -60,8 +60,9 @@ esp_err_t ui_init(ui_action_cb_t cb, void *user_ctx);
  * @param connected true when associated and an IP has been obtained.
  * @param ssid      Network joined; NULL/empty is shown as "Not connected".
  * @param ip        Dotted IPv4 address; NULL/empty is shown as "-".
+ * @param mac       Station MAC ("AA:BB:..."), shown even while down; NULL/empty hides it.
  */
-void ui_set_sta(bool connected, const char *ssid, const char *ip);
+void ui_set_sta(bool connected, const char *ssid, const char *ip, const char *mac);
 
 /**
  * @brief Updates the soft-AP (own hotspot) shown on the right of the toolbar.
@@ -69,8 +70,9 @@ void ui_set_sta(bool connected, const char *ssid, const char *ip);
  * @param active true while the access point is running.
  * @param ssid   Hotspot name; NULL/empty is shown as "Off".
  * @param ip     Gateway address clients use (typically 192.168.4.1).
+ * @param mac    Soft-AP MAC (the BSSID clients see), shown even while off; NULL/empty hides it.
  */
-void ui_set_ap(bool active, const char *ssid, const char *ip);
+void ui_set_ap(bool active, const char *ssid, const char *ip, const char *mac);
 
 /**
  * @brief Reflects the MCP server state on the home screen button

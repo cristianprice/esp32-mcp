@@ -1,0 +1,14 @@
+# Managed dependencies of the Wi-Fi manager.
+# ESP32-P4 has no radio: esp_wifi_remote provides the esp_wifi_* API and forwards it,
+# through esp_hosted (SDIO), to the ESP32-C6 co-processor. Versions match the Waveshare
+# 04_wifistation example for ESP-IDF 5.x and must be protocol-compatible with the C6
+# firmware. Targets with a native radio (e.g. ESP32-S3) skip both.
+dependencies:
+  espressif/esp_wifi_remote:
+    version: "0.14.*"
+    rules:
+      - if: "target in [esp32p4]"
+  espressif/esp_hosted:
+    version: "1.4.*"
+    rules:
+      - if: "target in [esp32p4]"

@@ -25,7 +25,7 @@ lv_obj_t *ui_action_button_create(lv_obj_t *parent, const char *symbol, const ch
                                   ui_action_t action);
 
 /**
- * @brief Changes the symbol, caption, and background color of an existing action button.
+ * @brief Changes the symbol, caption, and outline/label color of an existing action button.
  *
  * Used for stateful buttons such as MCP start/stop.
  */

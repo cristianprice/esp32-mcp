@@ -13,6 +13,13 @@
 #include "board_api.h"
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+static const char *TAG = "board";
 
 /* Capabilities reported to the rest of the firmware. Resolution comes from the
  * BSP so it always matches the panel driver configuration. */
@@ -43,15 +50,32 @@ esp_err_t board_display_start(void)
         .rotation = ESP_LV_ADAPTER_ROTATE_0,
         .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
     };
+    ESP_LOGI(TAG, "%s: starting display %ux%u (rotation 0, touch %s)", s_caps.name,
+             (unsigned)s_caps.width, (unsigned)s_caps.height, s_caps.has_touch ? "on" : "off");
+    const int64_t t0 = esp_timer_get_time();
+    const size_t psram_before = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     /* Initializes SPI, the panel, touch, the LEDC backlight, and starts the LVGL task. */
-    return bsp_display_start_with_config(&cfg) ? ESP_OK : ESP_FAIL;
+    if (!bsp_display_start_with_config(&cfg)) {
+        ESP_LOGE(TAG, "bsp_display_start_with_config failed (see BSP/adapter errors above)");
+        return ESP_FAIL;
+    }
+    ESP_LOGI(TAG, "display started in %lld ms, buffers used %u KB PSRAM",
+             (long long)(esp_timer_get_time() - t0) / 1000,
+             (unsigned)((psram_before - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024));
+    return ESP_OK;
 }
 
 bool board_display_lock(uint32_t timeout_ms)
 {
     /* The BSP forwards to esp_lv_adapter_lock(int32_t), where -1 means "wait
      * forever"; BOARD_LOCK_FOREVER (UINT32_MAX) converts to exactly -1. */
-    return bsp_display_lock(timeout_ms);
+    if (bsp_display_lock(timeout_ms)) {
+        return true;
+    }
+    /* Forever-waits cannot fail; a timeout usually means the LVGL task is stuck. */
+    ESP_LOGW(TAG, "display lock timeout after %lu ms (task '%s')", (unsigned long)timeout_ms,
+             pcTaskGetName(NULL));
+    return false;
 }
 
 void board_display_unlock(void)
@@ -62,5 +86,11 @@ void board_display_unlock(void)
 esp_err_t board_backlight_set(int percent)
 {
     /* LEDC PWM duty, 0..100 %. */
-    return bsp_display_brightness_set(percent);
+    esp_err_t err = bsp_display_brightness_set(percent);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "backlight %d%% failed: %s", percent, esp_err_to_name(err));
+    } else {
+        ESP_LOGD(TAG, "backlight %d%%", percent);
+    }
+    return err;
 }

@@ -1,0 +1,350 @@
+# ESP32 MCP Display Server
+
+Firmware that turns an ESP32 touch display into a **Model Context Protocol (MCP) server**.
+An LLM agent (Copilot CLI, Claude, MCP Inspector, …) connects over Wi-Fi and can:
+
+- build user interfaces on the screen from **any LVGL widget**;
+- **draw freely on an LVGL canvas** (shapes, gradients, text, images, raw pixels);
+- arrange content for the current **screen orientation and resolution**;
+- receive **touch events** from what it drew;
+- take **photos with the camera** and look at them;
+- configure the device's **Wi-Fi**: join a hotspot or create one.
+
+The reference hardware is the
+[Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-3.5).
+The code is written against a small board abstraction layer, so it also targets
+**ESP32-S3** boards and **other display resolutions**.
+
+> **Status:** early development. See [Feature status](#feature-status) for what
+> works today and what is planned.
+
+---
+
+## Contents
+
+- [Hardware](#hardware)
+- [Feature status](#feature-status)
+- [Capabilities in detail](#capabilities-in-detail)
+- [Architecture](#architecture)
+- [Project layout](#project-layout)
+- [Building and flashing](#building-and-flashing)
+- [Connecting an MCP client](#connecting-an-mcp-client)
+- [Adding a new board](#adding-a-new-board)
+- [Security](#security)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Hardware
+
+### Reference board: Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5
+
+| Part | Details |
+| --- | --- |
+| Main SoC | ESP32-P4 (rev v3.x), dual-core RISC-V up to 400 MHz, 32 MB PSRAM at 200 MHz, 16 MB flash |
+| Wireless | ESP32-C6 co-processor over SDIO (Wi-Fi 6 at 2.4 GHz, BLE). The P4 has no radio of its own |
+| Display | 3.5" 320×480 IPS, ST7796 controller |
+| Touch | Capacitive, FT6336 (single-point is used) |
+| Camera | MIPI-CSI connector (OV5647 supported by the vendor examples) |
+| Other | Backlight control, microSD, audio codec, USB |
+
+### Other boards
+
+Any ESP32-S3 board with a display (and optionally a camera and touch) can be
+supported by adding a board port; see [Adding a new board](#adding-a-new-board).
+Board ports report their resolution and capabilities, and the firmware hides
+features a board does not have (for example, no camera tools without a camera).
+
+---
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| PlatformIO project with per-board profiles (ESP-IDF framework) | ✅ Done |
+| Board HAL + Waveshare BSP port (display, touch, backlight, PSRAM) | ✅ Done, verified on hardware |
+| On-device UI: status toolbar (STA + AP, SSID, IP) and home screen | ✅ Done |
+| Ordered command queue for HTTP/MCP requests | ✅ Done |
+| Wi-Fi manager: join a hotspot (STA), create one (AP), or both | 🚧 In progress |
+| Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | 🚧 In progress |
+| MCP server over Streamable HTTP (`POST /mcp`) | 📋 Planned |
+| LVGL widget tools (all widgets) with PSRAM-backed LVGL memory | 📋 Planned |
+| LVGL canvas drawing tools | 📋 Planned |
+| Orientation-aware layout and drawing | 📋 Planned |
+| Touch events for the LLM | 📋 Planned |
+| Camera capture tools | 📋 Planned |
+| ESP32-S3 board port | 📋 Planned |
+
+---
+
+## Capabilities in detail
+
+### On-device UI
+
+- A **status toolbar** at the top of every screen shows, for each interface:
+  - the **station link** (the hotspot the device joined): SSID, the device's
+    current IP address on that network, and the station MAC address;
+  - the **soft-AP** (the device's own hotspot): SSID, IP address, and the AP
+    MAC address (BSSID).
+  The MAC addresses are always shown, so the device can be found in a router's
+  DHCP list even before it has an IP address.
+- The **home screen** has two large symbol buttons:
+  - **Wi-Fi** opens Wi-Fi configuration;
+  - **Start/Stop MCP** starts or stops the MCP server.
+- All sizes are derived from the display resolution, so the same UI works on
+  320×480, 240×240, 800×480 and other panels.
+
+### Wi-Fi
+
+- Three modes: **station** (join a hotspot), **soft-AP** (create a hotspot), or
+  **both at once**.
+- On first boot the device creates a hotspot named `ESP32-MCP` (configurable via
+  `CONFIG_WIFI_MGR_AP_SSID`) with a **random WPA2 password**, which is shown on the screen. The
+  hotspot is never open.
+- Settings are saved in flash (NVS) and restored on boot.
+- If the saved network cannot be joined within about 20 s, the hotspot is
+  started as well so the device remains reachable. The station keeps retrying.
+- Configurable from the touch screen and, later, by the LLM through MCP tools
+  (`wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget`).
+- On ESP32-P4 the standard `esp_wifi` API is provided by `esp_wifi_remote` and
+  `esp_hosted`, which talk to the ESP32-C6. On ESP32-S3 the native driver is
+  used. The application code is identical.
+
+### MCP server (planned)
+
+- Transport: **MCP Streamable HTTP**, `POST http://<device-ip>/mcp`, JSON-RPC 2.0.
+- Supports `initialize`, `ping`, `tools/list` and `tools/call`. Tool results use
+  `text` and `image` content (JPEG).
+- Every request goes through a **FIFO command queue** that runs one command at a
+  time, so commands from the LLM are applied in exactly the order they arrive.
+- Tools are listed based on board capabilities (no camera → no camera tools).
+
+### LVGL widgets (planned)
+
+- `ui_render` builds a screen from a JSON widget tree; `ui_update`, `ui_delete`,
+  `ui_clear`, `ui_get_tree`, `ui_widget_call` and `ui_animate` modify it.
+- Targets **every LVGL 9.4 widget**: labels, buttons, sliders, arcs, bars,
+  switches, checkboxes, dropdowns, rollers, charts, tables, lists, tab views,
+  menus, message boxes, keyboards, text areas, images, LEDs, spinners, scales,
+  canvases and more. `ui_list_widgets` lets the LLM discover what is compiled in.
+- Styles, flex and grid layouts, and size units: pixels, percent, `content`,
+  `fill`.
+- `ui_screenshot` returns a JPEG so the LLM can check its own result.
+- LVGL memory, draw buffers, canvases and images live in **PSRAM** when the
+  board has it.
+
+### Canvas drawing (planned)
+
+- `canvas_create`, `canvas_draw`, `canvas_clear`, `canvas_draw_image`,
+  `canvas_set_pixels`, `canvas_get_image`, `canvas_delete`.
+- Drawing operations: pixel, rectangle (with radius, border, shadow), line,
+  polyline, triangle, polygon, circle, ellipse, arc, Bézier curve, text, image,
+  fill. Fills support opacity and linear/radial **gradients**.
+- Images: PNG, JPEG (hardware JPEG on P4) and BMP, decoded once and reused.
+- **Bulk pixel writes:** `canvas_set_pixels` sets many pixels in one call:
+  a dense color array, a palette with indices (compact pixel art), run-length
+  rows, sparse `[x, y, color]` points, or raw base64 RGB565/RGB888/ARGB8888
+  data, with optional block scaling. Pixels are converted outside the display
+  lock and copied into the canvas in one pass.
+- Coordinates can be **normalized** (0..1) so drawings are resolution-independent.
+
+### Screen orientation (planned)
+
+- The LLM is told the width, height, rotation, orientation and the usable area
+  below the toolbar before it designs a layout.
+- `display_set` rotates the screen (0/90/180/270 or `portrait`/`landscape`);
+  touch stays aligned and the setting is saved.
+- Layouts adapt automatically: percent units, `"flow": "auto"` (row in
+  landscape, column in portrait) and per-orientation property overrides.
+- Canvases can be redrawn, scaled, kept or cleared on rotation.
+- `ui_layout_report` warns about overflowing, overlapping or clipped widgets.
+- A `display_rotated` event tells the LLM to re-check its layout.
+
+### Touch events (planned)
+
+- Widgets with an `id` report `clicked`, `value_changed` and `long_pressed`;
+  raw touches on a canvas report coordinates.
+- `ui_get_events` returns events since a cursor, with optional long polling.
+
+### Camera (planned)
+
+- `camera_capture` returns a JPEG image (resolution and quality options);
+  `camera_status` reports the sensor and supported sizes.
+- P4: MIPI-CSI with hardware JPEG encoding. S3: DVP cameras via `esp32-camera`.
+
+### System (planned)
+
+- `device_info`: board, chip, memory, firmware version, display and capabilities.
+- `display_get` / `display_set`: brightness and orientation.
+- `device_reboot`.
+
+---
+
+## Architecture
+
+```text
+ LLM client ──HTTP POST /mcp──►  MCP server (JSON-RPC)
+                                      │
+                                      ▼
+                               cmd_queue (FIFO, one worker)
+                                      │
+        ┌──────────────┬──────────────┼──────────────┬──────────────┐
+        ▼              ▼              ▼              ▼              ▼
+   UI / widgets     canvas       wifi_manager     camera         system
+        │              │              │              │
+        └──── LVGL ────┘          esp_wifi API       │
+              │                       │              │
+ ─────────────┴───── board HAL (board_api.h) ────────┴───────────────
+      boards/waveshare_p4_lcd35         boards/<other board>
+      (Waveshare BSP, esp_hosted/C6)    (esp_lcd, native Wi-Fi)
+```
+
+Key rules:
+
+- **Board independence:** application components never include board-specific
+  headers; they use `board_api.h` and the capabilities it reports.
+- **Display lock:** every LVGL call runs while holding the board display lock.
+- **Ordering:** all remote commands are executed by the single `cmd_queue`
+  worker, in arrival order.
+- **Memory:** large buffers (canvas, images, JSON bodies) are allocated in PSRAM.
+
+---
+
+## Project layout
+
+```text
+platformio.ini                  PlatformIO environments (one per board)
+CMakeLists.txt                  ESP-IDF project; selects the board port via MCP_BOARD
+sdkconfig.defaults              Common Kconfig defaults (PSRAM, fonts, partitions, ...)
+partitions.csv                  Flash layout (NVS, OTA data, PHY, 6 MB app)
+src/main.c                      Boot sequence and wiring between components
+components/
+  board_api/                    Board HAL interface (display, lock, backlight, capabilities)
+  cmd_queue/                    FIFO command execution for HTTP/MCP requests
+  ui/                           On-device UI, one file per feature/screen
+    ui.c                        Public API, locking, action dispatch
+    ui_theme.c                  Colors, fonts, resolution-based sizes
+    widgets/ui_toolbar.c        Wi-Fi status toolbar
+    widgets/ui_action_button.c  Symbol + caption button
+    screens/screen_home.c       Home screen
+  wifi_manager/                 STA / soft-AP manager with NVS persistence
+boards/
+  waveshare_p4_lcd35/
+    sdkconfig.defaults          Board Kconfig (P4 rev3, PSRAM 200 MHz, flash, cache)
+    board/                      board_api implementation using the Waveshare BSP
+  generic_s3/
+    sdkconfig.defaults          ESP32-S3 Kconfig (octal PSRAM, flash)
+```
+
+---
+
+## Building and flashing
+
+### Requirements
+
+- [PlatformIO Core](https://platformio.org/) **6.2.0 or newer**.
+- The [pioarduino](https://github.com/pioarduino/platform-espressif32) platform
+  **55.03.313** (ESP-IDF 5.5.6). It is pinned in `platformio.ini` and installed
+  automatically on the first build.
+
+The Waveshare BSP, LVGL and other dependencies are fetched by the ESP-IDF
+Component Manager on the first build.
+
+### Environments
+
+| Environment | Board | Notes |
+| --- | --- | --- |
+| `waveshare_p4_lcd35` | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 | Reference board, default |
+| `generic_s3` | ESP32-S3 with 16 MB flash and 8 MB octal PSRAM | Board port not written yet; the build stops with a clear error |
+
+### Commands
+
+```bash
+pio run -e waveshare_p4_lcd35                  # build
+pio run -e waveshare_p4_lcd35 -t upload        # build and flash (/dev/ttyACM0)
+pio device monitor -e waveshare_p4_lcd35       # serial log at 115200 baud
+```
+
+Builds are incremental; a clean build (`pio run -t clean`) is only needed after
+changing the board profile or when the build directory is corrupted.
+
+### Build notes
+
+- **New component directory:** PlatformIO only re-runs CMake when top-level build
+  files change. After adding a component, run `touch CMakeLists.txt`.
+- **New Kconfig defaults:** defaults only fill options that are missing from
+  `sdkconfig.<env>`. To apply changed defaults, delete `sdkconfig.<env>` (this
+  causes a full rebuild).
+- **Partition table offset:** the P4 bootloader is larger than 24 KB, so the
+  partition table is at `0x9000` instead of `0x8000`.
+- **App partition:** the application lives in an `ota_0` partition at
+  `0x20000`, because PlatformIO takes the upload address from `ota_0`.
+
+---
+
+## Connecting an MCP client
+
+Once the MCP server is implemented:
+
+1. Power the board. The toolbar shows the hotspot name and IP address.
+2. Either join the device's hotspot (password shown on screen), or use the
+   **Wi-Fi** screen to connect the device to your network.
+3. Tap **Start MCP** on the home screen.
+4. Point the client at the device:
+
+```json
+{ "mcpServers": { "esp32": { "type": "http", "url": "http://192.168.4.1/mcp" } } }
+```
+
+When the device is on your network, use the station IP address shown in the
+toolbar instead of `192.168.4.1`.
+
+---
+
+## Adding a new board
+
+1. Create `boards/<name>/sdkconfig.defaults` with the chip, flash and PSRAM
+   settings.
+2. Create `boards/<name>/board/` with a `CMakeLists.txt`, an optional
+   `idf_component.yml` for its drivers, and a C file implementing
+   `components/board_api/include/board_api.h`:
+   - `board_get_caps()`: name, resolution, capabilities;
+   - `board_display_start()`: display, touch and LVGL;
+   - `board_display_lock()` / `board_display_unlock()`;
+   - `board_backlight_set()`.
+3. Add an environment to `platformio.ini`:
+
+```ini
+[env:<name>]
+board = <platformio-board-id>
+board_build.cmake_extra_args =
+    -DMCP_BOARD=<name>
+    "-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;boards/<name>/sdkconfig.defaults"
+```
+
+Only the selected board's directory is added to the build, so drivers for other
+boards are never downloaded or compiled.
+
+---
+
+## Security
+
+There is **no authentication** by design. Anyone who can reach the device on
+the network can draw on the screen, use the camera and change Wi-Fi settings.
+Use it only on trusted networks.
+
+- The device's own hotspot always uses WPA2 with a random password.
+- A camera indicator will be shown on screen after every capture.
+- An optional bearer token may be added later.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| Upload succeeds but the device does not boot the new app | The app must be in the `ota_0` partition at `0x20000`; do not change it to `factory` |
+| `merge-bin` overlap error | Partition table must stay at `0x9000` (`CONFIG_PARTITION_TABLE_OFFSET`) |
+| New component is not compiled | Run `touch CMakeLists.txt` and rebuild |
+| Kconfig default change has no effect | Delete `sdkconfig.<env>` and rebuild |
+| Wi-Fi does not start on P4 | The ESP32-C6 firmware must be compatible with `esp_hosted` 1.4; check the hosted version printed at boot |

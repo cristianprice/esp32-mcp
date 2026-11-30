@@ -20,7 +20,7 @@ void ui_toolbar_create(void);
 int32_t ui_toolbar_height(void);
 
 /** @brief See ui_set_sta(). */
-void ui_toolbar_set_sta(bool connected, const char *ssid, const char *ip);
+void ui_toolbar_set_sta(bool connected, const char *ssid, const char *ip, const char *mac);
 
 /** @brief See ui_set_ap(). */
-void ui_toolbar_set_ap(bool active, const char *ssid, const char *ip);
+void ui_toolbar_set_ap(bool active, const char *ssid, const char *ip, const char *mac);
