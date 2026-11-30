@@ -90,6 +90,26 @@ void board_display_unlock(void);
  */
 esp_err_t board_backlight_set(int percent);
 
+/** Runs in a board task, after a debounced PWR press and release (not in an ISR). */
+typedef void (*board_power_button_cb_t)(void *user_ctx);
+
+/**
+ * @brief Initializes power management and starts monitoring the PWR button.
+ *
+ * Call once after board_display_start(). A button held during startup is
+ * ignored until released. Returns ESP_ERR_NOT_SUPPORTED on unsupported boards.
+ */
+esp_err_t board_power_start(board_power_button_cb_t cb, void *user_ctx);
+
+/**
+ * @brief Asks the PMIC to turn the board off; the PWR button boots it again.
+ *
+ * Does not return on success. On failure returns an error with the backlight
+ * restored. Call from a task, without holding the display lock.
+ * This is a cold power-off, not ESP deep sleep; RAM/UI state is lost.
+ */
+esp_err_t board_power_off(void);
+
 #ifdef __cplusplus
 }
 #endif

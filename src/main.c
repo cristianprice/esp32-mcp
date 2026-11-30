@@ -43,6 +43,7 @@ static const char *TAG = "app";
 /* Notification bits for the MCP control task. */
 #define MCP_CTL_TOGGLE BIT0   /**< Start the server if stopped, stop it if running. */
 #define MCP_CTL_REFRESH BIT1  /**< Wi-Fi address changed: update the URL shown. */
+#define MCP_CTL_POWER_OFF BIT2 /**< PWR button: stop requests, then shut down the PMIC. */
 
 static TaskHandle_t s_mcp_ctl;
 
@@ -118,6 +119,22 @@ static void mcp_ctl_task(void *arg)
     for (;;) {
         uint32_t bits = 0;
         xTaskNotifyWait(0, UINT32_MAX, &bits, portMAX_DELAY);
+        if (bits & MCP_CTL_POWER_OFF) {
+            bool was_running = mcp_server_is_running();
+            esp_err_t err = mcp_server_stop();
+            if (err == ESP_OK) {
+                err = board_power_off();
+            }
+            ESP_LOGE(TAG, "power-off failed: %s", esp_err_to_name(err));
+            if (was_running) {
+                esp_err_t restart_err = mcp_server_start();
+                if (restart_err != ESP_OK) {
+                    ESP_LOGE(TAG, "MCP restore failed: %s", esp_err_to_name(restart_err));
+                }
+            }
+            mcp_publish_state();
+            continue;
+        }
         if (bits & MCP_CTL_TOGGLE) {
             esp_err_t err = mcp_server_is_running() ? mcp_server_stop() : mcp_server_start();
             if (err != ESP_OK) {
@@ -127,6 +144,11 @@ static void mcp_ctl_task(void *arg)
         }
         mcp_publish_state();
     }
+}
+
+static void on_power_button(void *user_ctx)
+{
+    xTaskNotify(s_mcp_ctl, MCP_CTL_POWER_OFF, eSetBits);
 }
 
 /**
@@ -210,6 +232,11 @@ void app_main(void)
     }
     if (xTaskCreate(mcp_ctl_task, "mcp_ctl", 4096, NULL, 4, &s_mcp_ctl) != pdPASS) {
         ESP_LOGE(TAG, "MCP control task not created");
+    } else {
+        err = board_power_start(on_power_button, NULL);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "power button unavailable: %s", esp_err_to_name(err));
+        }
     }
 
     const esp_timer_create_args_t health_args = {.callback = health_cb, .name = "health"};

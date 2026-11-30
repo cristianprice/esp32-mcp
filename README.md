@@ -71,6 +71,7 @@ features a board does not have (for example, no camera tools without a camera).
 | MCP tools: `device_info`, `wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget` | ✅ Done |
 | UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware |
 | Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | ✅ Done, verified on hardware (32 widget types) |
+| PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
 | LVGL canvas drawing tools | 📋 Planned |
 | Orientation-aware layout and drawing | 📋 Planned |
 | Touch events for the LLM | 📋 Planned |
@@ -83,6 +84,11 @@ features a board does not have (for example, no camera tools without a camera).
 
 ### On-device UI
 
+- **PWR button:** press and release to power the board off through the AXP2101
+  PMIC; press again to boot. Wi-Fi settings survive, but the UI starts fresh.
+  A button held during boot is ignored until released. The hardware long-press
+  shutdown remains available. This is power-off, not ESP32 deep sleep: PWR is
+  wired to GPIO49, which cannot wake the P4 from deep sleep.
 - A **status toolbar** at the top of every screen shows, for each interface:
   - the **station link** (the hotspot the device joined): SSID, the device's
     current IP address on that network, and the station MAC address;
