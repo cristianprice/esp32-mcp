@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "sdkconfig.h"
 #include "ue_internal.h"
+#include "ue_gfx.h"
 #include "ui_internal.h"
 #include "ui_theme.h"
 #include "ui_toolbar.h"
@@ -29,7 +30,8 @@ static lv_obj_t *s_root;  /**< Content root (id "root"), child of s_scr. */
 
 typedef size_t (*family_fn_t)(const ue_widget_t **out);
 static const family_fn_t FAMILIES[] = {ue_widgets_basic, ue_widgets_value, ue_widgets_select,
-                                       ue_widgets_data,  ue_widgets_cont,  ue_widgets_misc};
+                                       ue_widgets_data,  ue_widgets_cont,  ue_widgets_misc,
+                                       ue_widgets_gfx};
 #define FAMILY_COUNT (sizeof(FAMILIES) / sizeof(FAMILIES[0]))
 
 const ue_widget_t *ue_widget_find(const char *type)
@@ -207,6 +209,25 @@ static void show_screen(void)
     ESP_LOGI(TAG, "switched to LLM screen");
 }
 
+bool ue_begin(ue_ctx_t *ctx, bool show)
+{
+    if (!ui_lock()) {
+        ue_fail(ctx, "display busy");
+        return false;
+    }
+    ensure_screen();
+    if (show) {
+        show_screen();
+    }
+    lv_obj_update_layout(s_scr);
+    return true;
+}
+
+void ue_end(void)
+{
+    ui_unlock();
+}
+
 /* ---- Validation --------------------------------------------------------- */
 
 typedef struct {
@@ -344,7 +365,9 @@ static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     if (w && w->apply) {
         w->apply(obj, node, ctx);
     }
-    ue_apply_common(obj, node, ctx);
+    if (!ctx->failed) {
+        ue_apply_common(obj, node, ctx);
+    }
 }
 
 /** Gives @p obj engine meta (type @p w, optional id); false if out of memory. */
@@ -580,7 +603,11 @@ esp_err_t ui_engine_update(const char *id, const cJSON *props, ui_engine_report_
                     w->type);
         }
         apply_node(obj, props, &ctx);
-        rep->created = 1;
+        if (ctx.failed) {
+            err = ESP_FAIL;
+        } else {
+            rep->created = 1;
+        }
         show_screen();
     }
     ui_unlock();
@@ -765,6 +792,7 @@ static cJSON *str_array(const char *const *list)
 cJSON *ui_engine_list_widgets(void)
 {
     cJSON *o = cJSON_CreateObject();
+    cJSON_AddItemToObject(o, "graphics", ue_gfx_info());
     cJSON *ws = cJSON_AddArrayToObject(o, "widgets");
     for (size_t f = 0; f < FAMILY_COUNT; f++) {
         const ue_widget_t *arr;

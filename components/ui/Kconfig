@@ -1,5 +1,14 @@
 menu "UI engine"
 
+    config UI_ENGINE_GFX_MEM_KB
+        int "Graphics buffer budget (KB)"
+        range 64 32768
+        default 16384 if SPIRAM
+        default 128
+        help
+            Shared budget for retained canvas/image pixels and graphics scratch
+            buffers. Image dimensions are limited to 2048 pixels per side.
+
     config UI_ENGINE_MAX_NODES
         int "Max widgets per ui_render request"
         range 10 5000

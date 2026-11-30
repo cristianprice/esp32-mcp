@@ -10,6 +10,7 @@
 esp_err_t tools_system_register(void);
 esp_err_t tools_wifi_register(void);
 esp_err_t tools_ui_register(void);
+esp_err_t tools_gfx_register(void);
 
 /** Registers an array of tools, logging and returning the first failure. */
 esp_err_t tools_register_array(const mcp_tool_t *tools, size_t count);

@@ -16,6 +16,9 @@
 #   engine/ue_w_cont.c           tabview, tileview, win, msgbox
 #   engine/ue_w_misc.c           line, keyboard, qrcode, barcode
 #   engine/ue_call.c             widget methods (ui_widget_call), animations (ui_animate)
+#   engine/ue_gfx.c              graphics buffers, image codecs/assets, JPEG snapshots
+#   engine/ue_w_gfx.c            canvas and image widgets
+#   engine/ue_canvas.c           drawing primitives and bulk pixel operations
 # Only include/ is public; priv_include/ is shared between the units above.
 # LVGL comes from idf_component.yml (managed dependency).
 idf_component_register(SRCS "ui.c"
@@ -35,7 +38,10 @@ idf_component_register(SRCS "ui.c"
                             "engine/ue_w_cont.c"
                             "engine/ue_w_misc.c"
                             "engine/ue_call.c"
+                            "engine/ue_gfx.c"
+                            "engine/ue_w_gfx.c"
+                            "engine/ue_canvas.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "priv_include" "engine"
                        REQUIRES board_api json
-                       PRIV_REQUIRES log wifi_manager heap esp_timer)
+                       PRIV_REQUIRES log wifi_manager heap esp_timer mbedtls)

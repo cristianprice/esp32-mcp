@@ -17,6 +17,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "cJSON.h"
 #include "esp_err.h"
 
@@ -75,6 +76,24 @@ cJSON *ui_engine_animate(const cJSON *spec, ui_engine_report_t *rep);
 
 /** @brief Supported widget types, their properties, style keys, fonts and symbols. */
 cJSON *ui_engine_list_widgets(void);
+
+/** Graphics tools. Arguments follow the corresponding MCP tool schemas. */
+cJSON *ui_engine_canvas_draw(const cJSON *args, ui_engine_report_t *rep);
+cJSON *ui_engine_canvas_set_pixels(const cJSON *args, ui_engine_report_t *rep);
+cJSON *ui_engine_image_load(const cJSON *args, ui_engine_report_t *rep);
+cJSON *ui_engine_image_unload(const char *ref, ui_engine_report_t *rep);
+
+typedef struct {
+    uint8_t *data;
+    size_t len;
+    unsigned width;
+    unsigned height;
+} ui_engine_image_t;
+
+/** Captures the active screen, a widget, or a canvas as JPEG (outside the display lock). */
+esp_err_t ui_engine_screenshot(const cJSON *args, bool canvas_only,
+                               ui_engine_image_t *image, ui_engine_report_t *rep);
+void ui_engine_image_free(ui_engine_image_t *image);
 
 /**
  * @brief Current display geometry:

@@ -35,15 +35,19 @@ esp_err_t mcp_tools_register_all(void)
              "To show something on screen use ui_render (see ui_list_widgets for widgets "
              "and styles), change it with ui_update and check placement with ui_get_tree. "
              "ui_widget_call runs widget methods (chart points, tabs, scrolling) and "
-             "ui_animate moves, fades, rotates or fills widgets.",
+             "ui_animate moves, fades, rotates or fills widgets. "
+             "For free-form graphics use canvas_draw / canvas_set_pixels. "
+             "canvas_load_image loads reusable PNG/JPEG/BMP refs. "
+             "ui_screenshot and canvas_get_image return JPEG image content.",
              caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "");
     mcp_server_set_instructions(instr);
 
     esp_err_t err = tools_system_register();
     esp_err_t e2 = tools_wifi_register();
     esp_err_t e3 = tools_ui_register();
+    esp_err_t e4 = tools_gfx_register();
     if (err == ESP_OK) {
-        err = e2 != ESP_OK ? e2 : e3;
+        err = e2 != ESP_OK ? e2 : e3 != ESP_OK ? e3 : e4;
     }
     ESP_LOGI(TAG, "tools registered (%s)", esp_err_to_name(err));
     return err;

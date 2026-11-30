@@ -88,6 +88,9 @@ void mcp_result_text(mcp_result_t *r, const char *fmt, ...) __attribute__((forma
  */
 void mcp_result_json(mcp_result_t *r, cJSON *obj);
 
+/** Adds a base64-encoded MCP image content item; data is copied, not retained. */
+esp_err_t mcp_result_image(mcp_result_t *r, const char *mime, const uint8_t *data, size_t len);
+
 /**
  * @brief Marks the call as failed (`isError: true`) with a readable message
  *        the LLM can act on. Returns ESP_OK so handlers can `return mcp_result_error(...)`.

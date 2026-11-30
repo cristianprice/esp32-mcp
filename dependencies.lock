@@ -217,7 +217,7 @@ dependencies:
     component_hash: e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c
     dependencies: []
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     targets:
     - esp32
@@ -371,10 +371,11 @@ dependencies:
     version: 2.0.2
 direct_dependencies:
 - espressif/esp_hosted
+- espressif/esp_new_jpeg
 - espressif/esp_wifi_remote
 - idf
 - lvgl/lvgl
 - waveshare/esp32_p4_wifi6_touch_lcd_3_5
-manifest_hash: fcb10112d6755eb4837faa1be5581ba6830d53469fcd8a22249f284bf8ace232
+manifest_hash: b1febfca4f5553332a0d6e362a4480864a657c73d297fe26a72bca00e22eb872
 target: esp32p4
 version: 3.0.0

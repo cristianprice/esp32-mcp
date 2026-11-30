@@ -15,6 +15,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "mbedtls/base64.h"
 
 static const char *TAG = "mcp_reg";
 
@@ -178,6 +179,49 @@ void mcp_result_json(mcp_result_t *r, cJSON *obj)
     mcp_free(text);
     cJSON_Delete(r->structured);
     r->structured = obj;
+}
+
+esp_err_t mcp_result_image(mcp_result_t *r, const char *mime, const uint8_t *data, size_t len)
+{
+    if (!mime || !data || !len || len > (SIZE_MAX - 4) / 4 * 3) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    size_t size = ((len + 2) / 3) * 4 + 1;
+    char *encoded = mcp_alloc(size);
+    size_t written = 0;
+    if (!encoded) {
+        return ESP_ERR_NO_MEM;
+    }
+    if (mbedtls_base64_encode((uint8_t *)encoded, size, &written, data, len)) {
+        mcp_free(encoded);
+        return ESP_FAIL;
+    }
+    cJSON *item = cJSON_CreateObject();
+    cJSON *value = cJSON_CreateStringReference(encoded);
+    if (!item || !value) {
+        cJSON_Delete(item);
+        cJSON_Delete(value);
+        mcp_free(encoded);
+        return ESP_ERR_NO_MEM;
+    }
+    /* Transfer the PSRAM string to cJSON instead of making another base64 copy. */
+    value->type &= ~cJSON_IsReference;
+    if (!cJSON_AddStringToObject(item, "type", "image") ||
+        !cJSON_AddStringToObject(item, "mimeType", mime)) {
+        cJSON_Delete(value);
+        cJSON_Delete(item);
+        return ESP_ERR_NO_MEM;
+    }
+    if (!cJSON_AddItemToObject(item, "data", value)) {
+        cJSON_Delete(value);
+        cJSON_Delete(item);
+        return ESP_ERR_NO_MEM;
+    }
+    if (!cJSON_AddItemToArray(r->content, item)) {
+        cJSON_Delete(item);
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 esp_err_t mcp_result_error(mcp_result_t *r, const char *fmt, ...)

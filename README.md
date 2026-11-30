@@ -71,8 +71,8 @@ features a board does not have (for example, no camera tools without a camera).
 | MCP tools: `device_info`, `wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget` | ✅ Done |
 | UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware |
 | Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | ✅ Done, verified on hardware (32 widget types) |
+| Canvas drawing, bulk pixels, PNG/JPEG/BMP images, JPEG screenshots | ✅ Done, verified on hardware |
 | PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
-| LVGL canvas drawing tools | 📋 Planned |
 | Orientation-aware layout and drawing | 📋 Planned |
 | Touch events for the LLM | 📋 Planned |
 | Camera capture tools | 📋 Planned |
@@ -129,7 +129,7 @@ features a board does not have (for example, no camera tools without a camera).
 - Supports `initialize` (protocol 2025-06-18, 2025-03-26, 2024-11-05), `ping`,
   `tools/list` and `tools/call`. Tool results carry `text` content plus
   `structuredContent`; tool failures come back with `isError: true` and a
-  readable message. Image content (JPEG) is planned for screenshots and camera.
+  readable message. Screenshots return JPEG image content; camera capture is planned.
 - Started and stopped with the **Start/Stop MCP** button (or at boot with
   `CONFIG_MCP_AUTOSTART`). While running, the endpoint URL is shown on the
   home screen and follows the current Wi-Fi address.
@@ -160,6 +160,12 @@ Available tools:
 | `ui_list_widgets` | Widget types, props, slots, methods, style keys, selectors, fonts, symbols, limits, display |
 | `ui_widget_call` | Run a widget method (`id`, `method`, `args`), e.g. `add_point`, `set_active`, `open`, `close` |
 | `ui_animate` | Animate a property (`x y w h opa angle zoom translate_x translate_y value`) or stop animations; one spec or `animations[]` |
+| `canvas_create` | Append a canvas (`id`, `w`, `h`, `format`, `bg`) without replacing other widgets |
+| `canvas_draw` | Ordered drawing operations; automatically create the target canvas if missing |
+| `canvas_set_pixels` | Dense colors, palette indices, rows, sparse points, or base64 pixel data |
+| `canvas_load_image` / `canvas_unload_image` | Load PNG/JPEG/BMP data into a reusable named reference, or release it |
+| `canvas_get_image` | Return canvas pixels as an MCP JPEG image, with optional crop/downscale |
+| `ui_screenshot` | Return the active screen or one widget and its children as an MCP JPEG image |
 
 ### LVGL widgets
 
@@ -180,7 +186,7 @@ return to the home screen).
   `button`, `buttonmatrix`, `checkbox`, `switch`, `bar`, `slider`, `arc`,
   `spinbox`, `scale`, `led`, `spinner`, `dropdown`, `roller`, `list`, `menu`,
   `calendar`, `chart`, `table`, `tabview`, `tileview`, `win`, `msgbox`,
-  `line`, `keyboard`, `qrcode`, `barcode`. Only types compiled into LVGL are
+  `line`, `keyboard`, `qrcode`, `barcode`, `image`, `canvas`. Only types compiled into LVGL are
   offered.
 - Composite widgets build their parts from a slot key: `tabs` (tabview),
   `tiles` (tileview), `pages` (menu). Slot items are a title string or an
@@ -211,22 +217,56 @@ return to the home screen).
   `path` (`linear ease_in ease_out ease_in_out overshoot bounce step`),
   `playback`, and `repeat` (count or `"infinite"`); `"stop": true` stops
   a widget's animations. `angle` is in degrees and `zoom` in percent.
-- Planned: `image`, `ui_screenshot`.
+- The `image` widget takes a base64 `src` (PNG/JPEG/BMP or a data URL) or a loaded
+  `ref`. Its `zoom` uses 256 for 1x and `angle` uses tenths of a degree;
+  `inner_align` supports `contain`, `cover`, `stretch`, `tile`, and `center`.
 
-### Canvas drawing (planned)
+### Canvas drawing and screenshots
 
-- `canvas_create`, `canvas_draw`, `canvas_clear`, `canvas_draw_image`,
-  `canvas_set_pixels`, `canvas_get_image`, `canvas_delete`.
-- Drawing operations: pixel, rectangle (with radius, border, shadow), line,
-  polyline, triangle, polygon, circle, ellipse, arc, Bézier curve, text, image,
-  fill. Fills support opacity and linear/radial **gradients**.
-- Images: PNG, JPEG (hardware JPEG on P4) and BMP, decoded once and reused.
-- **Bulk pixel writes:** `canvas_set_pixels` sets many pixels in one call:
-  a dense color array, a palette with indices (compact pixel art), run-length
-  rows, sparse `[x, y, color]` points, or raw base64 RGB565/RGB888/ARGB8888
-  data, with optional block scaling. Pixels are converted outside the display
-  lock and copied into the canvas in one pass.
-- Coordinates can be **normalized** (0..1) so drawings are resolution-independent.
+- `canvas_draw` accepts ordered `ops`: `fill`, `clear`, `rect`, `circle`,
+  `line`, `polyline`, `triangle`, `polygon`, `ellipse`, `arc`, `bezier`, `text`,
+  `image`, and `pixel`. Clear with an operation; delete with `ui_delete`.
+  Rectangles/circles support horizontal, vertical, linear, radial, and conical
+  gradients with up to eight stops.
+- Canvases use `rgb565` (opaque, two bytes per pixel) or `argb8888` (with alpha,
+  four bytes per pixel). Resizing or changing format clears the pixels.
+  Dimensions default to the parent's content area, with a maximum of 2048 per side.
+- Images are decoded from base64 PNG, JPEG, or uncompressed 24/32-bit BMP.
+  `canvas_load_image` returns a named `ref` usable by image widgets and drawing
+  operations. Unloading/replacing a reference does not invalidate existing
+  widgets; their buffers remain alive until the widgets release them. Named
+  references survive `ui_clear` but not a reboot; at most 32 may be loaded.
+- `canvas_set_pixels` accepts a flat `pixels` color array plus `w`/`h`,
+  rectangular `rows`, a `palette` with `indices` or `indices_str`, sparse
+  `points: [{x,y,color,opa?}]`, or base64 `data` in little-endian `rgb565`,
+  `rgb888`, `rgba8888`, or `l8`. Optional `scale` replicates pixels; opacity
+  blends over existing pixels, and out-of-bounds pixels are clipped.
+- Drawing coordinates can be **normalized** (0..1). Gradients use local pixels;
+  circle/ellipse/arc coordinates are their centers. Up to 1024 operations and
+  256 points per shape are accepted. A failed batch may have applied earlier items.
+- `ui_screenshot` captures the active screen, including the toolbar, or a widget
+  selected by `id`. `canvas_get_image` captures raw canvas pixels. Both return
+  JPEG MCP image content plus dimensions and byte count, with optional `x,y,w,h`
+  crop, `quality`, and aspect-preserving `max_width`/`max_height` downscaling.
+  JPEG encoding runs outside the display lock; transparent canvas pixels are
+  composited onto black. JPEG uses the portable software codec.
+- Graphics buffers use PSRAM with a shared `UI_ENGINE_GFX_MEM_KB` budget (16 MB
+  by default with PSRAM). Current usage and limits appear in
+  `ui_list_widgets.graphics`; codec scratch also needs available budget.
+
+Example `canvas_draw` arguments (creates `canvas` automatically):
+
+```json
+{
+  "w": 320, "h": 240, "bg": "#101820",
+  "ops": [
+    {"op": "rect", "x": 12, "y": 12, "w": 296, "h": 90, "radius": 16,
+     "gradient": {"type": "horizontal", "stops": ["#ff6600", "#ffcc44"]}},
+    {"op": "text", "x": 24, "y": 42, "text": "Hello, canvas!", "font_size": 24},
+    {"op": "circle", "x": 160, "y": 170, "r": 42, "color": "#1982ff"}
+  ]
+}
+```
 
 ### Screen orientation (planned)
 

@@ -93,7 +93,11 @@ size_t ue_widgets_select(const ue_widget_t **out);
 size_t ue_widgets_data(const ue_widget_t **out);
 size_t ue_widgets_cont(const ue_widget_t **out);
 size_t ue_widgets_misc(const ue_widget_t **out);
+size_t ue_widgets_gfx(const ue_widget_t **out);
 const ue_widget_t *ue_widget_find(const char *type);
+/** Takes the display lock, ensures the LLM screen exists, optionally shows it. */
+bool ue_begin(ue_ctx_t *ctx, bool show);
+void ue_end(void);
 void ue_widget_types(char *buf, size_t len);  /**< Comma-separated list for errors. */
 
 /* Messages */
