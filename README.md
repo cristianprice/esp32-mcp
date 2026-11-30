@@ -141,7 +141,7 @@ Available tools:
 
 | Tool | Purpose |
 | --- | --- |
-| `device_info` | Board (resolution, touch, camera), firmware, uptime, memory (incl. UI heap), max request size, display geometry, Wi-Fi summary |
+| `device_info` | System information: chip (model, revision, cores, CPU MHz, flash/PSRAM size, Wi-Fi co-processor, MAC), board (panel size, touch, camera), display (size, rotation, color depth, LVGL version, content area), firmware, memory totals and free (incl. UI heap), max request size, Wi-Fi summary |
 | `wifi_status` | Mode, joined network, IP, RSSI, MACs, hotspot name and clients |
 | `wifi_scan` | Nearby networks with signal, channel and security |
 | `wifi_configure` | Switch to `sta` (join `ssid`/`password`) or `ap` (`ap_ssid`/`ap_password`); applied ~1 s after replying |

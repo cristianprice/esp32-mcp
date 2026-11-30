@@ -78,7 +78,7 @@ cJSON *ui_engine_list_widgets(void);
 
 /**
  * @brief Current display geometry:
- *        {width, height, rotation, orientation, content:{x,y,w,h}}.
+ *        {width, height, rotation, orientation, content:{x,y,w,h}, color_depth, lvgl}.
  */
 cJSON *ui_engine_display_info(void);
 

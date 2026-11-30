@@ -745,6 +745,11 @@ cJSON *ui_engine_display_info(void)
     cJSON_AddNumberToObject(c, "y", top);
     cJSON_AddNumberToObject(c, "w", w);
     cJSON_AddNumberToObject(c, "h", h - top);
+    cJSON_AddNumberToObject(o, "color_depth", LV_COLOR_DEPTH);
+    char ver[16];
+    snprintf(ver, sizeof(ver), "%d.%d.%d", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR,
+             LVGL_VERSION_PATCH);
+    cJSON_AddStringToObject(o, "lvgl", ver);
     return o;
 }
 
