@@ -15,15 +15,8 @@ static lv_obj_t *s_mcp_btn;  /**< Kept to toggle between start and stop. */
 
 lv_obj_t *screen_home_create(void)
 {
-    const ui_theme_t *t = ui_theme();
 
-    lv_obj_t *scr = lv_obj_create(NULL);  /* NULL parent = new screen */
-    lv_obj_set_style_bg_color(scr, t->bg, 0);
-    lv_obj_set_style_text_color(scr, t->text, 0);
-    lv_obj_set_style_pad_all(scr, 0, 0);
-    /* Keep content clear of the toolbar drawn on the top layer. */
-    lv_obj_set_style_pad_top(scr, ui_toolbar_height(), 0);
-    lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *scr = ui_theme_screen_create();
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 

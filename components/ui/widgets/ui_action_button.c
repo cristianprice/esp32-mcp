@@ -33,12 +33,6 @@ lv_obj_t *ui_action_button_create(lv_obj_t *parent, const char *symbol, const ch
     lv_obj_t *btn = lv_button_create(parent);
     lv_obj_set_size(btn, size, size);
     lv_obj_set_style_radius(btn, size / 6, 0);
-    /* Border only: drop the default theme's fill and shadow. */
-    lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_bg_opa(btn, t->press_opa, LV_STATE_PRESSED);
-    lv_obj_set_style_shadow_width(btn, 0, 0);
-    lv_obj_set_style_border_width(btn, t->border_w, 0);
-    lv_obj_set_style_border_opa(btn, LV_OPA_COVER, 0);
     /* Stack symbol over caption, centered both ways. */
     lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -59,8 +53,6 @@ void ui_action_button_set(lv_obj_t *btn, const char *symbol, const char *caption
 {
     lv_label_set_text(lv_obj_get_child(btn, CHILD_SYMBOL), symbol);
     lv_label_set_text(lv_obj_get_child(btn, CHILD_CAPTION), caption);
-    /* One color drives outline, labels and the pressed fill. */
-    lv_obj_set_style_border_color(btn, color, 0);
-    lv_obj_set_style_text_color(btn, color, 0);
-    lv_obj_set_style_bg_color(btn, color, 0);
+    /* Border only: one color drives outline, labels and the pressed fill. */
+    ui_theme_outline(btn, color);
 }

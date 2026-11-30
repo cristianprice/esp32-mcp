@@ -1,6 +1,6 @@
 /**
  * @file wifi_manager.h
- * @brief Portable Wi-Fi manager: station (join a hotspot), soft-AP (own hotspot), or both.
+ * @brief Portable Wi-Fi manager: station (join a hotspot) or soft-AP (own hotspot).
  *
  * Built only on the standard esp_wifi API, so the same code runs on:
  *   - ESP32-S3 and other radio-equipped chips (native Wi-Fi driver);
@@ -10,12 +10,13 @@
  *
  * Boot policy (wifi_manager_start()):
  *   1. Load the saved configuration from NVS. On first boot generate one:
- *      soft-AP "<prefix>-XXXX" (last MAC bytes) with a random WPA2 password,
- *      saved so the password stays stable across reboots.
- *   2. Start the saved mode. If it includes the station and no IP is obtained
- *      within CONFIG_WIFI_MGR_STA_TIMEOUT_S, the soft-AP is brought up as well
- *      (runtime only, not saved) so the device stays reachable; the station
- *      keeps retrying in the background.
+ *      soft-AP CONFIG_WIFI_MGR_AP_SSID with a random WPA2 password, saved so
+ *      the password stays stable across reboots.
+ *   2. Start the saved mode. The two modes are exclusive: either the station
+ *      or the soft-AP runs, never both. If the station gets no IP within
+ *      CONFIG_WIFI_MGR_STA_TIMEOUT_S, the device switches to the soft-AP
+ *      instead (runtime only, not saved) so it stays reachable; the next boot
+ *      tries the station again.
  *
  * Threading: every function is safe to call from any task, including the LVGL
  * task with the display lock held. Operations that touch the radio (configure,
@@ -43,7 +44,7 @@ extern "C" {
 typedef enum {
     WIFI_MGR_MODE_STA,    /**< Station only: join an existing hotspot. */
     WIFI_MGR_MODE_AP,     /**< Soft-AP only: create a hotspot. */
-    WIFI_MGR_MODE_APSTA,  /**< Both at once (AP channel follows the joined network). */
+    /* Station + soft-AP together is intentionally not offered (exclusive modes). */
 } wifi_mgr_mode_t;
 
 /** @brief Persistent configuration (what the user asked for). */
@@ -53,14 +54,14 @@ typedef struct {
     char sta_pass[WIFI_MGR_PASS_MAX + 1];  /**< Empty for open networks. */
     char ap_ssid[WIFI_MGR_SSID_MAX + 1];   /**< Own hotspot name. */
     char ap_pass[WIFI_MGR_PASS_MAX + 1];   /**< Own hotspot WPA2 password (>= 8 chars). */
-    uint8_t ap_channel;                    /**< 1..13; ignored while the station is connected. */
+    uint8_t ap_channel;                    /**< Soft-AP channel, 1..13. */
 } wifi_mgr_config_t;
 
 /** @brief Live state (what is actually running). */
 typedef struct {
-    wifi_mgr_mode_t mode;                  /**< Active mode (may differ from the saved one after fallback). */
+    wifi_mgr_mode_t mode;                  /**< Active mode (AP after a fallback even if STA is saved). */
     bool sta_connected;                    /**< Associated and IP obtained. */
-    bool sta_fallback;                     /**< Station timed out, soft-AP was added at runtime. */
+    bool sta_fallback;                     /**< Station timed out; switched to the soft-AP for this boot. */
     char sta_ssid[WIFI_MGR_SSID_MAX + 1];  /**< Configured network ("" if none). */
     char sta_ip[16];                       /**< Dotted IPv4, "" while not connected. */
     int8_t sta_rssi;                       /**< Signal strength (dBm) when the IP was obtained. */
@@ -144,7 +145,7 @@ esp_err_t wifi_manager_forget(uint32_t delay_ms);
  */
 esp_err_t wifi_manager_scan(wifi_mgr_scan_cb_t cb, void *user_ctx);
 
-/** @brief Human-readable mode name: "sta", "ap", or "apsta". */
+/** @brief Human-readable mode name: "sta" or "ap". */
 const char *wifi_manager_mode_name(wifi_mgr_mode_t mode);
 
 #ifdef __cplusplus

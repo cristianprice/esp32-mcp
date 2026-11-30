@@ -13,3 +13,20 @@
  * display lock held. No-op if no callback was registered.
  */
 void ui_emit_action(ui_action_t action);
+
+/**
+ * @brief Takes the display lock for code running outside LVGL event handlers
+ *        (e.g. Wi-Fi scan results delivered from the Wi-Fi manager task).
+ *
+ * The lock is recursive. Returns false if it could not be taken.
+ */
+bool ui_lock(void);
+
+/** @brief Releases a lock taken with ui_lock(). */
+void ui_unlock(void);
+
+/** @brief Opens the Wi-Fi configuration screen (slides in). Lock must be held. */
+void ui_show_wifi(void);
+
+/** @brief Returns to the home screen, deleting the current screen. Lock must be held. */
+void ui_show_home(void);

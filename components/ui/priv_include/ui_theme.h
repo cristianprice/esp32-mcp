@@ -19,7 +19,8 @@ typedef struct {
     lv_color_t primary;   /**< Default action button outline/label color. */
     lv_color_t danger;    /**< Destructive/stop action color. */
     const lv_font_t *font_symbol;   /**< Large font for button symbols (falls back to the default font). */
-    const lv_font_t *font_caption;  /**< Font for button captions. */
+    const lv_font_t *font_caption;  /**< Font for button captions and body text. */
+    const lv_font_t *font_title;    /**< Font for screen titles. */
     int32_t border_w;     /**< Outline width of buttons and the toolbar underline (min 2 px). */
     lv_opa_t press_opa;   /**< Fill opacity of a button while pressed (otherwise transparent). */
     int32_t pad;          /**< Base spacing unit, about 1/40 of the shorter screen side (min 4 px). */
@@ -36,3 +37,18 @@ void ui_theme_init(void);
 
 /** @brief Returns the theme computed by ui_theme_init(). Never NULL. */
 const ui_theme_t *ui_theme(void);
+
+/**
+ * @brief Applies the outline button look: transparent body, border and text in
+ *        @p color, a faint fill of @p color while pressed, no shadow.
+ *
+ * Works for any clickable object (lv_button, list buttons, ...). Call again
+ * with another color to change state (e.g. start -> stop).
+ */
+void ui_theme_outline(lv_obj_t *obj, lv_color_t color);
+
+/**
+ * @brief Creates an empty screen in the theme colors whose content area starts
+ *        below the toolbar (pad_top = ui_toolbar_height()). Not loaded.
+ */
+lv_obj_t *ui_theme_screen_create(void);

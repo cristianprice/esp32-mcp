@@ -22,7 +22,8 @@ menu "Wi-Fi manager"
         range 5 300
         default 20
         help
-            If the saved mode is station-only and no IP is obtained in this
-            time, the soft-AP is started as well so the device stays reachable.
+            If the saved mode is station and no IP is obtained in this time,
+            the device switches to the soft-AP (for this boot only) so it stays
+            reachable. Station and soft-AP never run at the same time.
 
 endmenu

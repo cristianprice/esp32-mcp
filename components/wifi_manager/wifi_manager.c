@@ -1,6 +1,11 @@
 /**
  * @file wifi_manager.c
- * @brief Wi-Fi state machine: STA / soft-AP / both, persistence, fallback, scan.
+ * @brief Wi-Fi state machine: STA or soft-AP (exclusive), persistence, fallback, scan.
+ *
+ * The station and the soft-AP never run together. The only exception is a
+ * scan requested in soft-AP mode: the driver needs the station interface to
+ * scan, so it is enabled for the duration of the scan (never connecting) and
+ * removed again afterwards.
  *
  * Execution contexts:
  *   - Public API (any task): validates input, copies state under s_mtx, and
@@ -79,7 +84,7 @@ typedef enum {
     REQ_SCAN_DONE,     /**< Driver finished scanning: collect results. */
     REQ_SCAN_TIMEOUT,  /**< Scan took too long: abort and report ESP_ERR_TIMEOUT. */
     REQ_STA_RETRY,     /**< Retry timer fired: attempt to (re)connect. */
-    REQ_STA_TIMEOUT,   /**< Boot connect timeout: bring the soft-AP up as fallback. */
+    REQ_STA_TIMEOUT,   /**< Connect timeout: switch to the soft-AP as fallback. */
 } req_type_t;
 
 typedef struct {
@@ -125,19 +130,13 @@ static esp_err_t wifi_call_log(esp_err_t err, const char *expr, int line)
     return err;
 }
 
-static bool mode_has_sta(wifi_mgr_mode_t m) { return m == WIFI_MGR_MODE_STA || m == WIFI_MGR_MODE_APSTA; }
-static bool mode_has_ap(wifi_mgr_mode_t m) { return m == WIFI_MGR_MODE_AP || m == WIFI_MGR_MODE_APSTA; }
+static bool mode_has_sta(wifi_mgr_mode_t m) { return m == WIFI_MGR_MODE_STA; }
+static bool mode_has_ap(wifi_mgr_mode_t m) { return m == WIFI_MGR_MODE_AP; }
+static bool mode_valid(wifi_mgr_mode_t m) { return m == WIFI_MGR_MODE_STA || m == WIFI_MGR_MODE_AP; }
 
 static wifi_mode_t to_driver_mode(wifi_mgr_mode_t m)
 {
-    switch (m) {
-    case WIFI_MGR_MODE_STA:
-        return WIFI_MODE_STA;
-    case WIFI_MGR_MODE_AP:
-        return WIFI_MODE_AP;
-    default:
-        return WIFI_MODE_APSTA;
-    }
+    return m == WIFI_MGR_MODE_STA ? WIFI_MODE_STA : WIFI_MODE_AP;
 }
 
 const char *wifi_manager_mode_name(wifi_mgr_mode_t mode)
@@ -147,9 +146,8 @@ const char *wifi_manager_mode_name(wifi_mgr_mode_t mode)
         return "sta";
     case WIFI_MGR_MODE_AP:
         return "ap";
-    default:
-        return "apsta";
     }
+    return "?";
 }
 
 /** True if @p s is NUL-terminated within @p cap bytes and its length is in [min, max]. */
@@ -316,25 +314,31 @@ static void apply_config(const wifi_mgr_config_t *cfg)
     notify_status();
 }
 
-/** Station could not connect in time: add the soft-AP without saving it. */
+/**
+ * Station could not connect in time: replace it with the soft-AP, without
+ * saving, so the device stays reachable. The saved STA config is kept and
+ * retried on the next boot or when the user re-applies it.
+ */
 static void enter_fallback(void)
 {
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     bool needed = s_st.mode == WIFI_MGR_MODE_STA && !s_st.sta_connected;
     wifi_mgr_config_t cfg = s_cfg;
+    if (needed) {
+        /* Switch the state first so the disconnect event does not schedule a retry. */
+        s_st.mode = WIFI_MGR_MODE_AP;
+        s_st.sta_fallback = true;
+    }
     xSemaphoreGive(s_mtx);
     if (!needed) {
         return;
     }
-    ESP_LOGW(TAG, "no IP after %d s, starting soft-AP '%s' as fallback",
-             CONFIG_WIFI_MGR_STA_TIMEOUT_S, cfg.ap_ssid);
-    WIFI_CALL(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_LOGW(TAG, "no IP after %d s, switching from station '%s' to soft-AP '%s'",
+             CONFIG_WIFI_MGR_STA_TIMEOUT_S, cfg.sta_ssid, cfg.ap_ssid);
+    esp_timer_stop(s_retry_timer);
+    WIFI_CALL(esp_wifi_disconnect());
+    WIFI_CALL(esp_wifi_set_mode(WIFI_MODE_AP));
     set_ap_config(&cfg);
-
-    xSemaphoreTake(s_mtx, portMAX_DELAY);
-    s_st.mode = WIFI_MGR_MODE_APSTA;
-    s_st.sta_fallback = true;
-    xSemaphoreGive(s_mtx);
     notify_status();
 }
 
@@ -375,7 +379,8 @@ static void start_scan(void)
     xSemaphoreGive(s_mtx);
 
     if (mode == WIFI_MGR_MODE_AP) {
-        /* Scanning needs the station interface; the AP stays up in APSTA. */
+        /* Scanning needs the station interface: enable it (not connecting) for
+         * the scan only; the AP stays up and finish_scan() returns to AP mode. */
         WIFI_CALL(esp_wifi_set_mode(WIFI_MODE_APSTA));
     } else if (!sta_connected) {
         /* A pending connect attempt makes scan_start fail with ESP_ERR_WIFI_STATE. */
@@ -498,7 +503,13 @@ static void wifi_task(void *arg)
             ESP_LOGD(TAG, "retry: want=%d scanning=%d", want, scanning);
             if (want && !scanning) {
                 s_retry_count++;
-                WIFI_CALL(esp_wifi_connect());
+                esp_err_t err = esp_wifi_connect();
+                if (err == ESP_ERR_WIFI_CONN) {
+                    /* Already connecting (e.g. started by STA_START after a re-apply). */
+                    ESP_LOGD(TAG, "retry skipped: connect already in progress");
+                } else {
+                    WIFI_CALL(err);
+                }
             }
             /* While scanning, finish_scan() resumes connecting. */
             break;
@@ -536,7 +547,10 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
         changed = s_st.sta_connected;
         s_st.sta_connected = false;
         s_st.sta_ip[0] = '\0';
-        bool retry = mode_has_sta(s_st.mode) && s_st.sta_ssid[0] && !s_scan_busy;
+        /* ASSOC_LEAVE: we left on purpose (stop/re-apply/fallback); the new
+         * configuration starts its own connect, so no retry. */
+        bool retry = mode_has_sta(s_st.mode) && s_st.sta_ssid[0] && !s_scan_busy &&
+                     !(ev && ev->reason == WIFI_REASON_ASSOC_LEAVE);
         xSemaphoreGive(s_mtx);
         ESP_LOGI(TAG, "station disconnected (reason %d)", ev ? ev->reason : -1);
         if (retry) {
@@ -694,6 +708,12 @@ esp_err_t wifi_manager_start(wifi_mgr_status_cb_t cb, void *user_ctx)
 
     wifi_mgr_config_t cfg;
     esp_err_t load_err = wifi_store_load(&cfg);
+    if (load_err == ESP_OK && !mode_valid(cfg.mode)) {
+        /* e.g. a station+AP config saved by an older build */
+        ESP_LOGW(TAG, "saved mode %d not supported, using %s", (int)cfg.mode,
+                 cfg.sta_ssid[0] ? "sta" : "ap");
+        cfg.mode = cfg.sta_ssid[0] ? WIFI_MGR_MODE_STA : WIFI_MGR_MODE_AP;
+    }
     if (load_err == ESP_OK) {
         ESP_LOGI(TAG, "loaded saved config: mode=%s sta='%s' ap='%s'",
                  wifi_manager_mode_name(cfg.mode), cfg.sta_ssid, cfg.ap_ssid);
@@ -742,7 +762,9 @@ esp_err_t wifi_manager_configure(const wifi_mgr_config_t *cfg, bool persist, uin
     if (!s_started) {
         return ESP_ERR_INVALID_STATE;
     }
-    if (!cfg || cfg->mode > WIFI_MGR_MODE_APSTA) {
+    if (!cfg || !mode_valid(cfg->mode)) {
+        ESP_LOGW(TAG, "configure rejected: invalid mode %d (station and soft-AP are exclusive)",
+                 cfg ? (int)cfg->mode : -1);
         return ESP_ERR_INVALID_ARG;
     }
     req_t req = {.type = REQ_APPLY, .persist = persist, .delay_ms = delay_ms, .cfg = *cfg};

@@ -65,7 +65,7 @@ features a board does not have (for example, no camera tools without a camera).
 | Board HAL + Waveshare BSP port (display, touch, backlight, PSRAM) | ✅ Done, verified on hardware |
 | On-device UI: status toolbar (STA + AP, SSID, IP) and home screen | ✅ Done |
 | Ordered command queue for HTTP/MCP requests | ✅ Done |
-| Wi-Fi manager: join a hotspot (STA), create one (AP), or both | 🚧 In progress |
+| Wi-Fi manager: join a hotspot (STA) or create one (AP) | 🚧 In progress |
 | Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | 🚧 In progress |
 | MCP server over Streamable HTTP (`POST /mcp`) | 📋 Planned |
 | LVGL widget tools (all widgets) with PSRAM-backed LVGL memory | 📋 Planned |
@@ -96,8 +96,10 @@ features a board does not have (for example, no camera tools without a camera).
 
 ### Wi-Fi
 
-- Three modes: **station** (join a hotspot), **soft-AP** (create a hotspot), or
-  **both at once**.
+- Two exclusive modes: **station** (join a hotspot) or **soft-AP** (create a
+  hotspot); never both at once. If the station cannot connect within
+  `CONFIG_WIFI_MGR_STA_TIMEOUT_S` (20 s), the device switches to its hotspot
+  for that boot so it stays reachable.
 - On first boot the device creates a hotspot named `ESP32-MCP` (configurable via
   `CONFIG_WIFI_MGR_AP_SSID`) with a **random WPA2 password**, which is shown on the screen. The
   hotspot is never open.
@@ -115,6 +117,10 @@ features a board does not have (for example, no camera tools without a camera).
 - Transport: **MCP Streamable HTTP**, `POST http://<device-ip>/mcp`, JSON-RPC 2.0.
 - Supports `initialize`, `ping`, `tools/list` and `tools/call`. Tool results use
   `text` and `image` content (JPEG).
+- **Large requests are held in PSRAM**: request bodies, parsed JSON, decoded
+  pixel/image data and responses all live in PSRAM, so a single call can carry
+  up to `CONFIG_MCP_MAX_BODY_KB` (4 MB on the P4, 64 KB on boards without
+  PSRAM). Oversized requests get a clear error that states the limit.
 - Every request goes through a **FIFO command queue** that runs one command at a
   time, so commands from the LLM are applied in exactly the order they arrive.
 - Tools are listed based on board capabilities (no camera → no camera tools).

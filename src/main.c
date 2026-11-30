@@ -84,7 +84,7 @@ static void on_action(ui_action_t action, void *user_ctx)
 {
     switch (action) {
     case UI_ACTION_WIFI_CONFIG:
-        ESP_LOGI(TAG, "Wi-Fi config pressed (Wi-Fi manager not implemented yet)");
+        /* The UI opens its Wi-Fi screen itself; nothing else to do here. */
         break;
     case UI_ACTION_MCP_TOGGLE:
         ESP_LOGI(TAG, "MCP toggle pressed (MCP server not implemented yet)");

@@ -7,7 +7,9 @@
  *     station link (joined hotspot) and the soft-AP (own hotspot), each with
  *     its SSID and IP address;
  *   - the home screen with two large action buttons: Wi-Fi configuration and
- *     MCP server start/stop.
+ *     MCP server start/stop;
+ *   - the Wi-Fi screen (opened by the Wi-Fi button): join a network from a
+ *     scan list or run the device's own hotspot (exclusive modes).
  *
  * Internally each feature/screen is a separate compilation unit (see
  * priv_include/ and the widgets/ and screens/ folders); only this header is
@@ -28,7 +30,7 @@ extern "C" {
 
 /** @brief User actions raised by UI controls. */
 typedef enum {
-    UI_ACTION_WIFI_CONFIG,  /**< Wi-Fi button tapped: open the Wi-Fi configuration flow. */
+    UI_ACTION_WIFI_CONFIG,  /**< Wi-Fi button tapped; the UI opens its Wi-Fi screen itself. */
     UI_ACTION_MCP_TOGGLE,   /**< MCP button tapped: start the server if stopped, stop it if running. */
 } ui_action_t;
 
