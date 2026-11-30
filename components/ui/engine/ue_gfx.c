@@ -413,7 +413,7 @@ cJSON *ui_engine_image_unload(const char *ref, ui_engine_report_t *rep)
     return out;
 }
 
-static bool encode_jpeg(const lv_draw_buf_t *draw, const cJSON *args,
+bool ue_gfx_jpeg(const lv_draw_buf_t *draw, const cJSON *args,
                         ui_engine_image_t *out, ue_ctx_t *ctx)
 {
     int sw = draw->header.w, sh = draw->header.h;
@@ -526,7 +526,7 @@ esp_err_t ui_engine_screenshot(const cJSON *args, bool canvas_only,
         }
     }
     ue_end();
-    bool ok = snapshot && encode_jpeg(&snapshot->draw, args, out, &ctx);
+    bool ok = snapshot && ue_gfx_jpeg(&snapshot->draw, args, out, &ctx);
     if (snapshot) {
         if (ue_begin(&ctx, false)) {
             ue_gfx_release(snapshot);

@@ -75,7 +75,7 @@ features a board does not have (for example, no camera tools without a camera).
 | PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
 | Display rotation/brightness, adaptive flex layouts, canvas scaling, layout diagnostics | ✅ Done, verified on hardware |
 | Touch events for the LLM | ✅ Done, verified on hardware |
-| Camera capture tools | 📋 Planned |
+| Camera capture tools (`camera_capture`, `camera_status`) | ✅ Done, verified on hardware (OV5647) |
 | ESP32-S3 board port | 📋 Planned |
 
 ---
@@ -129,7 +129,7 @@ features a board does not have (for example, no camera tools without a camera).
 - Supports `initialize` (protocol 2025-06-18, 2025-03-26, 2024-11-05), `ping`,
   `tools/list` and `tools/call`. Tool results carry `text` content plus
   `structuredContent`; tool failures come back with `isError: true` and a
-  readable message. Screenshots return JPEG image content; camera capture is planned.
+  readable message. Screenshots and camera captures return JPEG image content.
 - Started and stopped with the **Start/Stop MCP** button (or at boot with
   `CONFIG_MCP_AUTOSTART`). While running, the endpoint URL is shown on the
   home screen and follows the current Wi-Fi address.
@@ -169,6 +169,8 @@ Available tools:
 | `display_get` / `display_set` | Current geometry/brightness; rotate, change brightness, and optionally persist settings |
 | `ui_layout_report` | Heuristically report parent overflow, sibling overlap and clipped labels |
 | `ui_get_events` | Non-consuming cursor-based polling of widget/canvas touch events |
+| `camera_capture` | Take a photo and return it as an MCP JPEG image (width, quality, flips); optionally show it on screen |
+| `camera_status` | Camera readiness, sensor name, native resolution and pixel format |
 
 ### LVGL widgets
 
@@ -334,11 +336,23 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
   serialized command queue. Numeric controls include a `value`; text, including
   passwords, is never queued. Programmatic updates do not emit input events.
 
-### Camera (planned)
+### Camera
 
-- `camera_capture` returns a JPEG image (resolution and quality options);
-  `camera_status` reports the sensor and supported sizes.
-- P4: MIPI-CSI with hardware JPEG encoding. S3: DVP cameras via `esp32-camera`.
+- `camera_capture` takes a photo and returns it as a JPEG image plus JSON info
+  (size, bytes, sensor resolution). Options: `width` (160–1280, default 640; the
+  height follows the sensor's 4:3 aspect), `quality` (10–95, default 70),
+  `hflip`/`vflip` (the lens orientation depends on how the module is mounted),
+  and `show_on_screen` to also display the photo in an image widget (`id`,
+  default `camera`, optionally inside `parent`).
+- `camera_status` reports whether the camera is ready, the sensor, its native
+  resolution and pixel format, and whether it is streaming. Camera tools are
+  only listed when the board has a camera.
+- The camera is started on first use. Streaming stops after 10 s without
+  captures; the first capture after that takes about 0.8 s while auto exposure
+  settles, later ones about 0.2 s (1280×960 takes about 1.2 s to encode).
+- P4: OV5647 on MIPI-CSI through `esp_video` (V4L2) and the P4 ISP, which
+  outputs RGB565 at 1280×960; frames are box-downscaled and JPEG-encoded in
+  software. S3 (planned): DVP cameras via `esp32-camera`.
 
 ### System (planned)
 
@@ -449,6 +463,10 @@ changing the board profile or when the build directory is corrupted.
   causes a full rebuild).
 - **Partition table offset:** the P4 bootloader is larger than 24 KB, so the
   partition table is at `0x9000` instead of `0x8000`.
+- **esp_ipa tuning workaround:** the prebuilt library in `esp_ipa` 2.5.0 also
+  contains a test copy of `esp_ipa_pipeline_get_config()`, which hides the
+  generated OV5647 tuning. The P4 board compiles the generated config under
+  its own names (`board_ipa_config.c`) and starts the ISP pipeline itself.
 - **App partition:** the application lives in an `ota_0` partition at
   `0x20000`, because PlatformIO takes the upload address from `ota_0`.
 

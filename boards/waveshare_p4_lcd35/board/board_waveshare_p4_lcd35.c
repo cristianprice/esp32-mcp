@@ -62,7 +62,7 @@ static const board_caps_t s_caps = {
     .width = BSP_LCD_H_RES,
     .height = BSP_LCD_V_RES,
     .has_touch = true,
-    .has_camera = false, /* OV5647 MIPI-CSI capture is not wired up yet */
+    .has_camera = true, /* OV5647 on MIPI-CSI, see board_camera.c */
     .has_backlight = true,
 };
 

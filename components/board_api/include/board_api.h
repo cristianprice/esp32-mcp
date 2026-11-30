@@ -116,6 +116,40 @@ esp_err_t board_power_start(board_power_button_cb_t cb, void *user_ctx);
  */
 esp_err_t board_power_off(void);
 
+/** One camera frame: RGB565 little-endian pixels, valid until board_camera_release(). */
+typedef struct {
+    const uint8_t *data;
+    uint16_t width;
+    uint16_t height;
+    uint32_t stride; /**< Bytes per row. */
+} board_camera_frame_t;
+
+/** Camera state reported by board_camera_status(). */
+typedef struct {
+    bool ready;          /**< Sensor detected and the capture pipeline initialized. */
+    bool streaming;      /**< Sensor currently streaming (stops after an idle timeout). */
+    const char *sensor;  /**< Sensor name, e.g. "OV5647", or NULL. */
+    const char *format;  /**< Frame format delivered to callers ("rgb565"). */
+    uint16_t width;      /**< Native frame width. */
+    uint16_t height;     /**< Native frame height. */
+    const char *error;   /**< Last initialization error, or NULL. */
+} board_camera_status_t;
+
+/**
+ * @brief Captures a fresh frame (initializing and starting the sensor on demand).
+ *
+ * The caller owns the frame until board_camera_release(); keep that short.
+ * Returns ESP_ERR_INVALID_STATE if another capture is in progress and
+ * ESP_ERR_NOT_SUPPORTED on boards without a camera. Do not hold the display lock.
+ */
+esp_err_t board_camera_capture(board_camera_frame_t *frame, uint32_t timeout_ms);
+
+/** @brief Returns the frame obtained from board_camera_capture() to the driver. */
+void board_camera_release(void);
+
+/** @brief Fills @p status; initializes the camera if @p probe is true. */
+esp_err_t board_camera_status(board_camera_status_t *status, bool probe);
+
 #ifdef __cplusplus
 }
 #endif

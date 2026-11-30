@@ -96,6 +96,13 @@ esp_err_t ui_engine_screenshot(const cJSON *args, bool canvas_only,
 void ui_engine_image_free(ui_engine_image_t *image);
 
 /**
+ * Captures a camera frame as JPEG (args: width, quality, hflip, vflip, show_on_screen,
+ * id, parent). @p info receives a JSON description. Call without the display lock.
+ */
+esp_err_t ui_engine_camera_capture(const cJSON *args, ui_engine_image_t *image, cJSON **info,
+                                   ui_engine_report_t *rep);
+
+/**
  * @brief Current display geometry:
  *        {width, height, rotation, orientation, content:{x,y,w,h}, color_depth, lvgl}.
  */

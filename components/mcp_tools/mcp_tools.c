@@ -40,8 +40,9 @@ esp_err_t mcp_tools_register_all(void)
              "canvas_load_image loads reusable PNG/JPEG/BMP refs. "
              "ui_screenshot and canvas_get_image return JPEG image content. "
              "Read display_get before drawing; display_set rotates the display. "
-             "ui_get_events polls widget/canvas touch events; ui_layout_report checks layouts.",
-             caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "");
+             "ui_get_events polls widget/canvas touch events; ui_layout_report checks layouts.%s",
+             caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "",
+             caps->has_camera ? " camera_capture takes a JPEG photo (camera_status reports the sensor)." : "");
     mcp_server_set_instructions(instr);
 
     esp_err_t err = tools_system_register();
@@ -50,9 +51,10 @@ esp_err_t mcp_tools_register_all(void)
     esp_err_t e4 = tools_gfx_register();
     esp_err_t e5 = tools_events_register();
     esp_err_t e6 = tools_display_register();
+    esp_err_t e7 = tools_camera_register();
     if (err == ESP_OK) {
         err = e2 != ESP_OK ? e2 : e3 != ESP_OK ? e3 : e4 != ESP_OK ? e4 :
-              e5 != ESP_OK ? e5 : e6;
+              e5 != ESP_OK ? e5 : e6 != ESP_OK ? e6 : e7;
     }
     ESP_LOGI(TAG, "tools registered (%s)", esp_err_to_name(err));
     return err;
