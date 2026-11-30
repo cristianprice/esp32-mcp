@@ -57,6 +57,22 @@ esp_err_t ui_engine_clear(const char *bg_color, ui_engine_report_t *rep);
  */
 cJSON *ui_engine_get_tree(const char *id, ui_engine_report_t *rep);
 
+/**
+ * @brief Runs a widget method (scroll_to, add_point, set_active, ...).
+ * @param args Method arguments (object) or NULL.
+ * @return New cJSON object with method results, or NULL with rep->error set.
+ */
+cJSON *ui_engine_call(const char *id, const char *method, const cJSON *args,
+                      ui_engine_report_t *rep);
+
+/**
+ * @brief Starts or stops an animation of widget spec.id:
+ *        {id, prop, to, from?, duration?, delay?, path?, repeat?, playback?, repeat_delay?}
+ *        or {id, stop: true, prop?}.
+ * @return New cJSON object describing the animation, or NULL with rep->error set.
+ */
+cJSON *ui_engine_animate(const cJSON *spec, ui_engine_report_t *rep);
+
 /** @brief Supported widget types, their properties, style keys, fonts and symbols. */
 cJSON *ui_engine_list_widgets(void);
 

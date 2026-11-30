@@ -26,3 +26,7 @@ CONFIG_LV_FONT_MONTSERRAT_48=y
 # LVGL heap: lv_malloc_core() & co. are provided by components/ui/ui_lv_mem.c
 # (PSRAM-preferring heap_caps), instead of LVGL's fixed 64 KB builtin pool.
 CONFIG_LV_USE_CUSTOM_MALLOC=y
+
+# Extra widgets for the JSON UI engine (ui_render "qrcode" / "barcode").
+CONFIG_LV_USE_QRCODE=y
+CONFIG_LV_USE_BARCODE=y

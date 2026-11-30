@@ -11,6 +11,11 @@
 #   engine/ue_style.c            style props, colors, fonts, {symbol} text
 #   engine/ue_w_basic.c          containers, text, buttons, checkbox, switch
 #   engine/ue_w_value.c          bar, slider, arc, spinbox, scale, led, spinner
+#   engine/ue_w_select.c         dropdown, roller, list, menu, calendar
+#   engine/ue_w_data.c           chart, table
+#   engine/ue_w_cont.c           tabview, tileview, win, msgbox
+#   engine/ue_w_misc.c           line, keyboard, qrcode, barcode
+#   engine/ue_call.c             widget methods (ui_widget_call), animations (ui_animate)
 # Only include/ is public; priv_include/ is shared between the units above.
 # LVGL comes from idf_component.yml (managed dependency).
 idf_component_register(SRCS "ui.c"
@@ -25,6 +30,11 @@ idf_component_register(SRCS "ui.c"
                             "engine/ue_style.c"
                             "engine/ue_w_basic.c"
                             "engine/ue_w_value.c"
+                            "engine/ue_w_select.c"
+                            "engine/ue_w_data.c"
+                            "engine/ue_w_cont.c"
+                            "engine/ue_w_misc.c"
+                            "engine/ue_call.c"
                        INCLUDE_DIRS "include"
                        PRIV_INCLUDE_DIRS "priv_include" "engine"
                        REQUIRES board_api json

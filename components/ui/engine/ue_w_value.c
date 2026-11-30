@@ -9,13 +9,6 @@
 
 static const char *TAG = "ue_value";
 
-static lv_anim_enable_t want_anim(const cJSON *node, ue_ctx_t *ctx)
-{
-    bool b = false;
-    ue_get_bool(node, "anim", &b, ctx);
-    return b ? LV_ANIM_ON : LV_ANIM_OFF;
-}
-
 /** Reads "min"/"max"; returns true if either is present (missing ones keep @p cur). */
 static bool get_range(const cJSON *node, int32_t *min, int32_t *max, ue_ctx_t *ctx)
 {
@@ -50,7 +43,7 @@ static void bar_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     const cJSON *j;
     int e;
     int32_t v, min = lv_bar_get_min_value(obj), max = lv_bar_get_max_value(obj);
-    lv_anim_enable_t anim = want_anim(node, ctx);
+    lv_anim_enable_t anim = ue_get_anim(node, ctx);
     if (get_range(node, &min, &max, ctx)) {
         lv_bar_set_range(obj, min, max);
     }
@@ -102,7 +95,7 @@ static void slider_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     const cJSON *j;
     int e;
     int32_t v, min = lv_slider_get_min_value(obj), max = lv_slider_get_max_value(obj);
-    lv_anim_enable_t anim = want_anim(node, ctx);
+    lv_anim_enable_t anim = ue_get_anim(node, ctx);
     if (get_range(node, &min, &max, ctx)) {
         lv_slider_set_range(obj, min, max);
     }
@@ -243,8 +236,25 @@ static void spinbox_describe(lv_obj_t *obj, cJSON *out)
     cJSON_AddNumberToObject(out, "value", lv_spinbox_get_value(obj));
 }
 
+static bool spinbox_call(lv_obj_t *obj, const char *method, const cJSON *args, cJSON *out,
+                         ue_ctx_t *ctx)
+{
+    (void)args;
+    (void)ctx;
+    if (strcmp(method, "increment") == 0) {
+        lv_spinbox_increment(obj);
+    } else if (strcmp(method, "decrement") == 0) {
+        lv_spinbox_decrement(obj);
+    } else {
+        return false;
+    }
+    cJSON_AddNumberToObject(out, "value", lv_spinbox_get_value(obj));
+    return true;
+}
+
 static const char *const SPINBOX_PROPS[] = {"value", "min", "max", "step", "digits",
                                             "decimals", "rollover", NULL};
+static const char *const SPINBOX_METHODS[] = {"increment() - by step", "decrement()", NULL};
 #endif
 
 /* ---- scale -------------------------------------------------------------- */
@@ -458,7 +468,21 @@ static void led_describe(lv_obj_t *obj, cJSON *out)
     cJSON_AddNumberToObject(out, "brightness", lv_led_get_brightness(obj));
 }
 
+static bool led_call(lv_obj_t *obj, const char *method, const cJSON *args, cJSON *out,
+                     ue_ctx_t *ctx)
+{
+    (void)args;
+    (void)ctx;
+    if (strcmp(method, "toggle") != 0) {
+        return false;
+    }
+    lv_led_toggle(obj);
+    cJSON_AddNumberToObject(out, "brightness", lv_led_get_brightness(obj));
+    return true;
+}
+
 static const char *const LED_PROPS[] = {"color", "brightness", "on", NULL};
+static const char *const LED_METHODS[] = {"toggle()", NULL};
 #endif
 
 #if LV_USE_SPINNER
@@ -500,7 +524,8 @@ static const ue_widget_t WIDGETS[] = {
 #endif
 #if LV_USE_SPINBOX
     {"spinbox", "Numeric input: value, min, max, step, digits, decimals, rollover.",
-     spinbox_create, spinbox_apply, spinbox_describe, SPINBOX_PROPS},
+     spinbox_create, spinbox_apply, spinbox_describe, SPINBOX_PROPS, .call = spinbox_call,
+     .methods = SPINBOX_METHODS},
 #endif
 #if LV_USE_SCALE
     {"scale", "Ticks + labels: mode, min, max, total_ticks, major_every, labels[], sections[{min,max,color,width}] (render-only).",
@@ -508,7 +533,7 @@ static const ue_widget_t WIDGETS[] = {
 #endif
 #if LV_USE_LED
     {"led", "Indicator light: color, brightness 0-255, on.", led_create, led_apply,
-     led_describe, LED_PROPS},
+     led_describe, LED_PROPS, .call = led_call, .methods = LED_METHODS},
 #endif
 #if LV_USE_SPINNER
     {"spinner", "Busy indicator: duration (ms), arc_angle (deg).", spinner_create,

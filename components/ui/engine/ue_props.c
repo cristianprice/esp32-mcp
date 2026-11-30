@@ -67,6 +67,55 @@ const char *ue_get_str(const cJSON *node, const char *key, ue_ctx_t *ctx)
     return j->valuestring;
 }
 
+lv_anim_enable_t ue_get_anim(const cJSON *node, ue_ctx_t *ctx)
+{
+    bool b = false;
+    ue_get_bool(node, "anim", &b, ctx);
+    return b ? LV_ANIM_ON : LV_ANIM_OFF;
+}
+
+char *ue_join_options(const cJSON *v, ue_ctx_t *ctx, const char *key)
+{
+    if (cJSON_IsString(v)) {
+        char *t = ue_text_expand(v->valuestring);
+        return t ? t : lv_strdup(v->valuestring);
+    }
+    if (!cJSON_IsArray(v)) {
+        ue_warn(ctx, "'%s' must be an array of strings", key);
+        return NULL;
+    }
+    size_t len = 1;
+    const cJSON *it;
+    cJSON_ArrayForEach(it, v) {
+        if (!cJSON_IsString(it)) {
+            ue_warn(ctx, "'%s' must contain only strings", key);
+            return NULL;
+        }
+        len += strlen(it->valuestring) + 1;
+    }
+    char *buf = lv_malloc(len);
+    if (!buf) {
+        ue_warn(ctx, "'%s': out of memory", key);
+        return NULL;
+    }
+    size_t pos = 0;
+    cJSON_ArrayForEach(it, v) {
+        if (pos) {
+            buf[pos++] = '\n';
+        }
+        size_t l = strlen(it->valuestring);
+        memcpy(buf + pos, it->valuestring, l);
+        pos += l;
+    }
+    buf[pos] = '\0';
+    char *t = ue_text_expand(buf);
+    if (t) {
+        lv_free(buf);
+        return t;
+    }
+    return buf;
+}
+
 bool ue_enum(const cJSON *v, const ue_enum_t *tbl, int *out, ue_ctx_t *ctx, const char *key)
 {
     const char *s = cJSON_GetStringValue(v);

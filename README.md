@@ -69,8 +69,8 @@ features a board does not have (for example, no camera tools without a camera).
 | Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | ✅ Done, verified on hardware |
 | MCP server over Streamable HTTP (`POST /mcp`), PSRAM request bodies | ✅ Done, verified on hardware |
 | MCP tools: `device_info`, `wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget` | ✅ Done |
-| UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware (17 widget types) |
-| Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | 📋 Planned |
+| UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware |
+| Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | ✅ Done, verified on hardware (32 widget types) |
 | LVGL canvas drawing tools | 📋 Planned |
 | Orientation-aware layout and drawing | 📋 Planned |
 | Touch events for the LLM | 📋 Planned |
@@ -151,7 +151,9 @@ Available tools:
 | `ui_delete` | Delete widgets by `id` / `ids[]` |
 | `ui_clear` | Remove all widgets, optional `bg_color` |
 | `ui_get_tree` | Widget tree with absolute geometry and current values |
-| `ui_list_widgets` | Widget types, props, style keys, selectors, fonts, symbols, limits, display |
+| `ui_list_widgets` | Widget types, props, slots, methods, style keys, selectors, fonts, symbols, limits, display |
+| `ui_widget_call` | Run a widget method (`id`, `method`, `args`), e.g. `add_point`, `set_active`, `open`, `close` |
+| `ui_animate` | Animate a property (`x y w h opa angle zoom translate_x translate_y value`) or stop animations; one spec or `animations[]` |
 
 ### LVGL widgets
 
@@ -170,7 +172,15 @@ return to the home screen).
 
 - Widgets: `container`, `obj`, `label`, `span`, `textarea`, `arclabel`,
   `button`, `buttonmatrix`, `checkbox`, `switch`, `bar`, `slider`, `arc`,
-  `spinbox`, `scale`, `led`, `spinner`. Only types compiled into LVGL are offered.
+  `spinbox`, `scale`, `led`, `spinner`, `dropdown`, `roller`, `list`, `menu`,
+  `calendar`, `chart`, `table`, `tabview`, `tileview`, `win`, `msgbox`,
+  `line`, `keyboard`, `qrcode`, `barcode`. Only types compiled into LVGL are
+  offered.
+- Composite widgets build their parts from a slot key: `tabs` (tabview),
+  `tiles` (tileview), `pages` (menu). Slot items are a title string or an
+  object with `id` and `children`. Rendering into a `win` or `msgbox` places
+  children in its content area. A `keyboard` with `textarea` set types into
+  that textarea.
 - Common props: geometry (`x y w h min_w max_w min_h max_h align`) in pixels,
   `"N%"`, `"content"` or `"fill"`; flags (`hidden clickable scrollable checked
   disabled state`); flex (`flow` incl. orientation-aware `auto`, `gap`,
@@ -185,9 +195,17 @@ return to the home screen).
 - LVGL's heap uses PSRAM (`LV_USE_CUSTOM_MALLOC`); usage is reported by
   `device_info` (`memory.ui_heap`). 200 re-renders of a 15-widget dashboard
   showed no growth.
-- Planned: remaining widgets (dropdown, roller, chart, table, list, tabview,
-  menu, msgbox, keyboard, image, ...), `ui_widget_call`, `ui_animate`,
-  `ui_screenshot`.
+- `ui_widget_call` runs methods that are not plain props. All widgets share
+  `scroll_to`, `scroll_to_view`, `get_scroll`, `move_foreground` and
+  `move_background`. Type-specific methods include chart `add_point`,
+  tabview `set_active`, tileview `set_tile`, menu `set_page`, dropdown
+  `open`/`close`, msgbox `close`, textarea `add_text`/`delete_char`.
+  `ui_list_widgets` lists them per type.
+- `ui_animate` takes `from` (default: current), `to`, `duration`, `delay`,
+  `path` (`linear ease_in ease_out ease_in_out overshoot bounce step`),
+  `playback`, and `repeat` (count or `"infinite"`); `"stop": true` stops
+  a widget's animations. `angle` is in degrees and `zoom` in percent.
+- Planned: `image`, `ui_screenshot`.
 
 ### Canvas drawing (planned)
 

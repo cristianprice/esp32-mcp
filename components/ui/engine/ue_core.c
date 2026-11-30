@@ -28,7 +28,8 @@ static lv_obj_t *s_root;  /**< Content root (id "root"), child of s_scr. */
 /* ---- Registry ----------------------------------------------------------- */
 
 typedef size_t (*family_fn_t)(const ue_widget_t **out);
-static const family_fn_t FAMILIES[] = {ue_widgets_basic, ue_widgets_value};
+static const family_fn_t FAMILIES[] = {ue_widgets_basic, ue_widgets_value, ue_widgets_select,
+                                       ue_widgets_data,  ue_widgets_cont,  ue_widgets_misc};
 #define FAMILY_COUNT (sizeof(FAMILIES) / sizeof(FAMILIES[0]))
 
 const ue_widget_t *ue_widget_find(const char *type)
@@ -138,7 +139,7 @@ void ue_own(lv_obj_t *obj, int slot, void *p, void (*free_fn)(void *))
     o->free_fn = free_fn;
 }
 
-static lv_obj_t *find_in(lv_obj_t *parent, const char *id)
+lv_obj_t *ue_find_in(lv_obj_t *parent, const char *id)
 {
     uint32_t n = lv_obj_get_child_count(parent);
     for (uint32_t i = 0; i < n; i++) {
@@ -147,7 +148,7 @@ static lv_obj_t *find_in(lv_obj_t *parent, const char *id)
         if (m && strcmp(m->id, id) == 0) {
             return c;
         }
-        lv_obj_t *r = find_in(c, id);
+        lv_obj_t *r = ue_find_in(c, id);
         if (r) {
             return r;
         }
@@ -160,7 +161,7 @@ lv_obj_t *ue_find(const char *id)
     if (!id || !id[0] || strcmp(id, "root") == 0) {
         return s_root;
     }
-    return s_root ? find_in(s_root, id) : NULL;
+    return s_root ? ue_find_in(s_root, id) : NULL;
 }
 
 static bool is_descendant(lv_obj_t *obj, lv_obj_t *ancestor)
@@ -215,12 +216,21 @@ typedef struct {
     lv_obj_t *replaced;  /**< Parent whose children are replaced (ids inside may be reused). */
 } vstate_t;
 
+/**
+ * Validates a node, or (with @p slot_of) a slot item of widget @p slot_of: string items
+ * are always fine, object items have no "type" but may have an id and children.
+ */
 static void validate_node(const cJSON *node, int depth, const char *path, vstate_t *vs,
-                          ue_ctx_t *ctx)
+                          ue_ctx_t *ctx, const ue_widget_t *slot_of)
 {
     snprintf(ctx->path, sizeof(ctx->path), "%s", path);
+    if (slot_of && cJSON_IsString(node)) {
+        return;
+    }
     if (!cJSON_IsObject(node)) {
-        ue_fail(ctx, "node must be a JSON object");
+        ue_fail(ctx, slot_of ? "items of '%s' must be strings or objects"
+                             : "node must be a JSON object%s",
+                slot_of ? slot_of->slots : "");
         return;
     }
     if (++vs->nodes > CONFIG_UI_ENGINE_MAX_NODES) {
@@ -231,16 +241,19 @@ static void validate_node(const cJSON *node, int depth, const char *path, vstate
         ue_fail(ctx, "nesting deeper than %d levels", CONFIG_UI_ENGINE_MAX_DEPTH);
         return;
     }
-    const char *type = cJSON_GetStringValue(ue_get(node, "type"));
-    if (!type) {
-        ue_fail(ctx, "missing \"type\"");
-        return;
-    }
-    if (!ue_widget_find(type)) {
-        char types[400];
-        ue_widget_types(types, sizeof(types));
-        ue_fail(ctx, "unknown type '%s'. Available: %s", type, types);
-        return;
+    const ue_widget_t *w = NULL;
+    if (!slot_of) {
+        const char *type = cJSON_GetStringValue(ue_get(node, "type"));
+        if (!type) {
+            ue_fail(ctx, "missing \"type\"");
+            return;
+        }
+        if (!(w = ue_widget_find(type))) {
+            char types[600];
+            ue_widget_types(types, sizeof(types));
+            ue_fail(ctx, "unknown type '%s'. Available: %s", type, types);
+            return;
+        }
     }
     const cJSON *idj = ue_get(node, "id");
     if (idj) {
@@ -271,12 +284,32 @@ static void validate_node(const cJSON *node, int depth, const char *path, vstate
         ue_fail(ctx, "\"children\" must be an array");
         return;
     }
+    if (children && w && w->no_children) {
+        ue_fail(ctx, "%s does not take \"children\"%s%s%s", w->type,
+                w->slots ? "; use \"" : "", w->slots ? w->slots : "", w->slots ? "\"" : "");
+        return;
+    }
     int i = 0;
     const cJSON *c;
     cJSON_ArrayForEach(c, children) {
         char cp[96];
         snprintf(cp, sizeof(cp), "%s.children[%d]", path, i++);
-        validate_node(c, depth + 1, cp, vs, ctx);
+        validate_node(c, depth + 1, cp, vs, ctx, NULL);
+        if (ctx->failed) {
+            return;
+        }
+    }
+    const cJSON *items = (w && w->slots) ? ue_get(node, w->slots) : NULL;
+    if (items && !cJSON_IsArray(items)) {
+        snprintf(ctx->path, sizeof(ctx->path), "%s", path);
+        ue_fail(ctx, "\"%s\" must be an array", w->slots);
+        return;
+    }
+    i = 0;
+    cJSON_ArrayForEach(c, items) {
+        char cp[96];
+        snprintf(cp, sizeof(cp), "%s.%s[%d]", path, w->slots, i++);
+        validate_node(c, depth + 1, cp, vs, ctx, w);
         if (ctx->failed) {
             return;
         }
@@ -302,7 +335,8 @@ static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     const ue_widget_t *w = m ? m->w : NULL;
     const cJSON *it;
     cJSON_ArrayForEach(it, node) {
-        if (!ue_is_common_prop(it->string) && !(w && listed(w->props, it->string))) {
+        if (!ue_is_common_prop(it->string) && !(w && listed(w->props, it->string)) &&
+            !(w && w->slots && strcmp(w->slots, it->string) == 0)) {
             ue_warn(ctx, "unknown property '%s' for %s (see ui_list_widgets)", it->string,
                     w ? w->type : "root");
         }
@@ -313,22 +347,12 @@ static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     ue_apply_common(obj, node, ctx);
 }
 
-static lv_obj_t *create_node(lv_obj_t *parent, const cJSON *node, const char *path,
-                             ue_ctx_t *ctx)
+/** Gives @p obj engine meta (type @p w, optional id); false if out of memory. */
+static bool attach_meta(lv_obj_t *obj, const ue_widget_t *w, const char *id)
 {
-    const ue_widget_t *w = ue_widget_find(cJSON_GetStringValue(ue_get(node, "type")));
-    const char *id = cJSON_GetStringValue(ue_get(node, "id"));
-    if (id) {
-        snprintf(ctx->path, sizeof(ctx->path), "%s#%s", path, id);
-    } else {
-        snprintf(ctx->path, sizeof(ctx->path), "%s(%s)", path, w->type);
-    }
     ue_meta_t *m = lv_zalloc(sizeof(*m));
-    lv_obj_t *obj = m ? w->create(parent) : NULL;
-    if (!obj) {
-        lv_free(m);
-        ue_fail(ctx, "out of memory creating %s", w->type);
-        return NULL;
+    if (!m) {
+        return false;
     }
     m->magic = UE_META_MAGIC;
     m->w = w;
@@ -337,19 +361,89 @@ static lv_obj_t *create_node(lv_obj_t *parent, const cJSON *node, const char *pa
     }
     lv_obj_set_user_data(obj, m);
     lv_obj_add_event_cb(obj, meta_delete_cb, LV_EVENT_DELETE, m);
+    return true;
+}
 
-    apply_node(obj, node, ctx);
-    ctx->rep->created++;
+static lv_obj_t *create_node(lv_obj_t *parent, const cJSON *node, const char *path,
+                             ue_ctx_t *ctx);
 
+/** Creates the children of @p node inside @p cont; false on a fatal error. */
+static bool create_children(lv_obj_t *cont, const cJSON *node, const char *path, ue_ctx_t *ctx)
+{
     int i = 0;
     const cJSON *c;
     cJSON_ArrayForEach(c, ue_get(node, "children")) {
         char cp[96];
         snprintf(cp, sizeof(cp), "%s.children[%d]", path, i++);
-        if (!create_node(obj, c, cp, ctx)) {
-            break;
+        if (!create_node(cont, c, cp, ctx)) {
+            return false;
         }
     }
+    return true;
+}
+
+/** Creates the slot items (tabs, list items, ...) of @p obj; false on a fatal error. */
+static bool create_slots(lv_obj_t *obj, const ue_widget_t *w, const cJSON *node,
+                         const char *path, ue_ctx_t *ctx)
+{
+    const cJSON *items = (w->slots && w->slot) ? ue_get(node, w->slots) : NULL;
+    int i = 0;
+    const cJSON *it;
+    cJSON_ArrayForEach(it, items) {
+        char sp[96];
+        snprintf(sp, sizeof(sp), "%s.%s[%d]", path, w->slots, i);
+        const char *id = cJSON_GetStringValue(ue_get(it, "id"));
+        snprintf(ctx->path, sizeof(ctx->path), "%s%s%s", sp, id ? "#" : "", id ? id : "");
+        lv_obj_t *so = w->slot(obj, i++, it, ctx);
+        if (!so) {
+            if (ctx->failed) {
+                return false;
+            }
+            continue;  /* the slot function warned */
+        }
+        if (!cJSON_IsObject(it)) {
+            continue;
+        }
+        if (!attach_meta(so, w->slot_widget, id)) {
+            ue_fail(ctx, "out of memory");
+            return false;
+        }
+        apply_node(so, it, ctx);
+        ctx->rep->created++;
+        if (!create_children(so, it, sp, ctx)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static lv_obj_t *create_node(lv_obj_t *parent, const cJSON *node, const char *path,
+                             ue_ctx_t *ctx)
+{
+    const ue_widget_t *w = ue_widget_find(cJSON_GetStringValue(ue_get(node, "type")));
+    const char *id = cJSON_GetStringValue(ue_get(node, "id"));
+    char self[96];
+    if (id) {
+        snprintf(self, sizeof(self), "%s#%s", path, id);
+    } else {
+        snprintf(self, sizeof(self), "%s(%s)", path, w->type);
+    }
+    snprintf(ctx->path, sizeof(ctx->path), "%s", self);
+    lv_obj_t *obj = w->create(parent);
+    if (!obj || !attach_meta(obj, w, id)) {
+        if (obj) {
+            lv_obj_delete(obj);
+        }
+        ue_fail(ctx, "out of memory creating %s", w->type);
+        return NULL;
+    }
+    ctx->rep->created++;
+    if (!create_slots(obj, w, node, path, ctx)) {
+        return obj;
+    }
+    snprintf(ctx->path, sizeof(ctx->path), "%s", self);
+    apply_node(obj, node, ctx);
+    create_children(w->content ? w->content(obj) : obj, node, path, ctx);
     return obj;
 }
 
@@ -385,7 +479,16 @@ esp_err_t ui_engine_render(const cJSON *widgets, const char *parent_id, bool app
     } else if (!ids) {
         ue_fail(&ctx, "out of memory");
         err = ESP_ERR_NO_MEM;
+    } else if (ue_type_of(parent) && ue_type_of(parent)->no_children) {
+        const ue_widget_t *pw = ue_type_of(parent);
+        ue_fail(&ctx, "%s '%s' does not take children%s%s%s", pw->type, parent_id,
+                pw->slots ? "; render it again with \"" : "", pw->slots ? pw->slots : "",
+                pw->slots ? "\"" : "");
+        err = ESP_ERR_INVALID_ARG;
     } else {
+        if (ue_type_of(parent) && ue_type_of(parent)->content) {
+            parent = ue_type_of(parent)->content(parent);
+        }
         vstate_t vs = {.ids = ids, .replaced = append ? NULL : parent};
         if (is_array) {
             int i = 0;
@@ -393,13 +496,13 @@ esp_err_t ui_engine_render(const cJSON *widgets, const char *parent_id, bool app
             cJSON_ArrayForEach(n, widgets) {
                 char p[24];
                 snprintf(p, sizeof(p), "widgets[%d]", i++);
-                validate_node(n, 1, p, &vs, &ctx);
+                validate_node(n, 1, p, &vs, &ctx, NULL);
                 if (ctx.failed) {
                     break;
                 }
             }
         } else {
-            validate_node(widgets, 1, "widgets", &vs, &ctx);
+            validate_node(widgets, 1, "widgets", &vs, &ctx, NULL);
         }
         if (ctx.failed) {
             err = ESP_ERR_INVALID_ARG;
@@ -471,6 +574,11 @@ esp_err_t ui_engine_update(const char *id, const cJSON *props, ui_engine_report_
                         FIXED[i]);
             }
         }
+        const ue_widget_t *w = ue_type_of(obj);
+        if (w && w->slots && ue_get(props, w->slots)) {
+            ue_warn(&ctx, "'%s' is render-only (ignored); render the %s again", w->slots,
+                    w->type);
+        }
         apply_node(obj, props, &ctx);
         rep->created = 1;
         show_screen();
@@ -495,6 +603,10 @@ esp_err_t ui_engine_delete(const char *id, ui_engine_report_t *rep)
         err = ESP_ERR_NOT_FOUND;
     } else if (obj == s_root) {
         ue_fail(&ctx, "the root cannot be deleted; use ui_clear");
+        err = ESP_ERR_INVALID_ARG;
+    } else if (ue_type_of(obj) && !ue_type_of(obj)->create) {
+        ue_fail(&ctx, "'%s' is a %s, part of its parent widget; delete or re-render the parent",
+                id, ue_type_of(obj)->type);
         err = ESP_ERR_INVALID_ARG;
     } else {
         lv_obj_delete(obj);
@@ -657,10 +769,27 @@ cJSON *ui_engine_list_widgets(void)
             cJSON_AddStringToObject(w, "type", arr[i].type);
             cJSON_AddStringToObject(w, "description", arr[i].desc);
             cJSON_AddItemToObject(w, "props", str_array(arr[i].props));
+            if (arr[i].slots) {
+                cJSON *sl = cJSON_AddObjectToObject(w, "slots");
+                cJSON_AddStringToObject(sl, "key", arr[i].slots);
+                if (arr[i].slot_widget) {
+                    cJSON_AddStringToObject(sl, "item_type", arr[i].slot_widget->type);
+                    cJSON_AddStringToObject(sl, "item", arr[i].slot_widget->desc);
+                    cJSON_AddItemToObject(sl, "item_props", str_array(arr[i].slot_widget->props));
+                }
+            }
+            if (arr[i].no_children) {
+                cJSON_AddFalseToObject(w, "children");
+            }
+            if (arr[i].methods) {
+                cJSON_AddItemToObject(w, "methods", str_array(arr[i].methods));
+            }
             cJSON_AddItemToArray(ws, w);
         }
     }
     cJSON_AddItemToObject(o, "common_props", str_array(UE_COMMON_PROPS));
+    cJSON_AddItemToObject(o, "common_methods", str_array(UE_COMMON_METHODS));
+    cJSON_AddItemToObject(o, "animate_props", str_array(UE_ANIM_PROPS));
     cJSON_AddItemToObject(o, "style_props", ue_style_names());
     cJSON_AddItemToObject(o, "style_selectors", str_array(UE_STYLE_SELECTORS));
     cJSON_AddItemToObject(o, "font_sizes", ue_font_sizes());
@@ -674,6 +803,9 @@ cJSON *ui_engine_list_widgets(void)
     cJSON_AddStringToObject(notes, "styles",
                             "\"style\" applies to the main part; \"styles\" maps selectors like "
                             "\"indicator\", \"knob:pressed\" or \"checked\" to style objects");
+    cJSON_AddStringToObject(notes, "slots",
+                            "\"slots\" items (tabs, list items, ...) are strings or objects with "
+                            "item_props, common props, an id and children; render-only");
     cJSON_AddStringToObject(notes, "layout",
                             "\"layout\": row|column|row_wrap|column_wrap|grid|none; \"flow\": "
                             "\"auto\" picks row in landscape, column in portrait");

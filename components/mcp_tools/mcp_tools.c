@@ -26,14 +26,16 @@ esp_err_t tools_register_array(const mcp_tool_t *tools, size_t count)
 esp_err_t mcp_tools_register_all(void)
 {
     const board_caps_t *caps = board_get_caps();
-    char instr[768];
+    char instr[1024];
     snprintf(instr, sizeof(instr),
              "You control an ESP32 device (board '%s') with a %ux%u touch display%s. "
              "Call device_info first to learn its capabilities and state. "
              "Tool calls run one at a time in order. Changing Wi-Fi settings drops the "
              "current connection; the device must then be reached at its new address. "
              "To show something on screen use ui_render (see ui_list_widgets for widgets "
-             "and styles), change it with ui_update and check placement with ui_get_tree.",
+             "and styles), change it with ui_update and check placement with ui_get_tree. "
+             "ui_widget_call runs widget methods (chart points, tabs, scrolling) and "
+             "ui_animate moves, fades, rotates or fills widgets.",
              caps->name, caps->width, caps->height, caps->has_camera ? " and a camera" : "");
     mcp_server_set_instructions(instr);
 

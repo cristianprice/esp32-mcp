@@ -177,6 +177,72 @@ static esp_err_t tool_ui_list_widgets(const cJSON *args, mcp_result_t *res)
     return ESP_OK;
 }
 
+/** Wraps an engine result object: {ok, ...result, warnings?}. */
+static esp_err_t finish_obj(mcp_result_t *res, cJSON *out, ui_engine_report_t *rep)
+{
+    if (!out) {
+        esp_err_t err = finish(res, ESP_FAIL, rep, NULL);
+        return err;
+    }
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddTrueToObject(o, "ok");
+    cJSON *it = out->child;
+    while (it) {
+        cJSON *next = it->next;
+        cJSON_AddItemToObject(o, it->string, cJSON_DetachItemViaPointer(out, it));
+        it = next;
+    }
+    cJSON_Delete(out);
+    if (rep->warnings && cJSON_GetArraySize(rep->warnings)) {
+        cJSON_AddItemToObject(o, "warnings", rep->warnings);
+    } else {
+        cJSON_Delete(rep->warnings);
+    }
+    mcp_result_json(res, o);
+    return ESP_OK;
+}
+
+static esp_err_t tool_ui_widget_call(const cJSON *args, mcp_result_t *res)
+{
+    const char *id = mcp_arg_str(args, "id", NULL);
+    const char *method = mcp_arg_str(args, "method", NULL);
+    if (!method) {
+        return mcp_result_error(res, "'method' is required");
+    }
+    ui_engine_report_t rep;
+    rep_init(&rep);
+    cJSON *out = ui_engine_call(id, method, cJSON_GetObjectItemCaseSensitive(args, "args"), &rep);
+    return finish_obj(res, out, &rep);
+}
+
+static esp_err_t tool_ui_animate(const cJSON *args, mcp_result_t *res)
+{
+    const cJSON *list = cJSON_GetObjectItemCaseSensitive(args, "animations");
+    ui_engine_report_t rep;
+    rep_init(&rep);
+    if (!cJSON_IsArray(list)) {
+        return finish_obj(res, ui_engine_animate(args, &rep), &rep);
+    }
+    cJSON *started = cJSON_CreateArray();
+    const cJSON *spec;
+    int i = 0;
+    cJSON_ArrayForEach(spec, list) {
+        cJSON *r = ui_engine_animate(spec, &rep);
+        if (!r) {
+            size_t l = strlen(rep.error);
+            snprintf(rep.error + l, sizeof(rep.error) - l, " (animations[%d]; %d started before)",
+                     i, i);
+            cJSON_Delete(started);
+            return finish(res, ESP_FAIL, &rep, NULL);
+        }
+        cJSON_AddItemToArray(started, r);
+        i++;
+    }
+    cJSON *out = cJSON_CreateObject();
+    cJSON_AddItemToObject(out, "animations", started);
+    return finish_obj(res, out, &rep);
+}
+
 #define NODE_DESC                                                                            \
     "Node: {\"type\": <widget>, \"id\": \"unique_name\", <props>, \"children\": [nodes]}. "  \
     "Sizes (w/h/x/y): pixels, \"N%\" of parent, \"content\" or \"fill\". Layout: "         \
@@ -256,6 +322,48 @@ static const mcp_tool_t TOOLS[] = {
                        "display geometry.",
         .input_schema = "{\"type\":\"object\",\"properties\":{}}",
         .fn = tool_ui_list_widgets,
+    },
+    {
+        .name = "ui_widget_call",
+        .description =
+            "Runs a widget method, e.g. chart add_point {series, value}, tabview set_active "
+            "{index}, textarea add_text {text}, msgbox close, dropdown open, menu set_page "
+            "{page}, or the common scroll_to/scroll_by/scroll_to_view/get_scroll/"
+            "move_foreground/move_background. ui_list_widgets lists each type's methods.",
+        .input_schema = "{\"type\":\"object\",\"properties\":{"
+                        "\"id\":{\"type\":\"string\",\"description\":\"Widget id (default: "
+                        "root)\"},"
+                        "\"method\":{\"type\":\"string\"},"
+                        "\"args\":{\"type\":\"object\"}},\"required\":[\"method\"]}",
+        .fn = tool_ui_widget_call,
+    },
+    {
+        .name = "ui_animate",
+        .description =
+            "Animates a widget property from its current value (or 'from') to 'to'. prop: x, "
+            "y, w, h, opa (0-255), angle (degrees), zoom (percent), translate_x, translate_y, "
+            "value (bar/slider/arc/spinbox). In flex/grid layouts use translate_x/y rather "
+            "than x/y. path: linear|ease_in|ease_out|ease_in_out (default)|overshoot|bounce|"
+            "step. repeat: count or \"infinite\"; playback: true plays it back. {id, stop: "
+            "true, prop?} stops animations. 'animations': [specs] starts several at once.",
+        .input_schema =
+            "{\"type\":\"object\",\"properties\":{"
+            "\"id\":{\"type\":\"string\"},"
+            "\"prop\":{\"type\":\"string\",\"enum\":[\"x\",\"y\",\"w\",\"h\",\"opa\","
+            "\"angle\",\"zoom\",\"translate_x\",\"translate_y\",\"value\"]},"
+            "\"from\":{\"type\":\"number\"},\"to\":{\"type\":\"number\"},"
+            "\"duration\":{\"type\":\"integer\",\"default\":500},"
+            "\"delay\":{\"type\":\"integer\",\"default\":0},"
+            "\"path\":{\"type\":\"string\",\"enum\":[\"linear\",\"ease_in\",\"ease_out\","
+            "\"ease_in_out\",\"overshoot\",\"bounce\",\"step\"]},"
+            "\"repeat\":{\"type\":[\"integer\",\"string\"],\"description\":\"count or "
+            "\\\"infinite\\\"\"},"
+            "\"repeat_delay\":{\"type\":\"integer\"},"
+            "\"playback\":{\"type\":\"boolean\"},"
+            "\"stop\":{\"type\":\"boolean\"},"
+            "\"animations\":{\"type\":\"array\",\"items\":{\"type\":\"object\"},"
+            "\"description\":\"Several specs, each with the keys above\"}}}",
+        .fn = tool_ui_animate,
     },
 };
 

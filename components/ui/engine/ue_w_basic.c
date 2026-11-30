@@ -228,8 +228,43 @@ static void textarea_describe(lv_obj_t *obj, cJSON *out)
     cJSON_AddStringToObject(out, "text", lv_textarea_get_text(obj));
 }
 
+static bool textarea_call(lv_obj_t *obj, const char *method, const cJSON *args, cJSON *out,
+                          ue_ctx_t *ctx)
+{
+    int32_t v;
+    if (strcmp(method, "add_text") == 0) {
+        const char *s = ue_get_str(args, "text", ctx);
+        if (!s) {
+            ue_fail(ctx, "add_text needs 'text'");
+            return true;
+        }
+        ue_set_text(obj, s, lv_textarea_add_text);
+    } else if (strcmp(method, "delete_char") == 0) {
+        int32_t n = 1;
+        ue_get_int(args, "count", &n, ctx);
+        while (n-- > 0) {
+            lv_textarea_delete_char(obj);
+        }
+    } else if (strcmp(method, "set_cursor") == 0) {
+        if (!ue_get_int(args, "pos", &v, ctx)) {
+            ue_fail(ctx, "set_cursor needs 'pos' (LV_TEXTAREA_CURSOR_LAST = end: use -1)");
+            return true;
+        }
+        lv_textarea_set_cursor_pos(obj, v < 0 ? LV_TEXTAREA_CURSOR_LAST : v);
+    } else if (strcmp(method, "clear") == 0) {
+        lv_textarea_set_text(obj, "");
+    } else {
+        return false;
+    }
+    cJSON_AddStringToObject(out, "text", lv_textarea_get_text(obj));
+    return true;
+}
+
 static const char *const TEXTAREA_PROPS[] = {"text", "placeholder", "one_line", "password",
                                              "max_length", "accepted_chars", NULL};
+static const char *const TEXTAREA_METHODS[] = {
+    "add_text(text) - insert at the cursor", "delete_char(count=1) - backspace",
+    "set_cursor(pos; -1 = end)", "clear()", NULL};
 #endif
 
 /* ---- arclabel ----------------------------------------------------------- */
@@ -546,8 +581,9 @@ static const ue_widget_t WIDGETS[] = {
      span_create, span_apply, span_describe, SPAN_PROPS},
 #endif
 #if LV_USE_TEXTAREA
-    {"textarea", "Editable text box (no on-screen keyboard yet).", textarea_create,
-     textarea_apply, textarea_describe, TEXTAREA_PROPS},
+    {"textarea", "Editable text box; pair with a keyboard widget for typing.", textarea_create,
+     textarea_apply, textarea_describe, TEXTAREA_PROPS, .call = textarea_call,
+     .methods = TEXTAREA_METHODS},
 #endif
 #if LV_USE_ARCLABEL
     {"arclabel", "Text along an arc: radius, angle_start, angle_size (degrees), dir.",

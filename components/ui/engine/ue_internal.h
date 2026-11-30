@@ -5,7 +5,8 @@
  * ue_core.c     public API, LLM screen, ids, limits, tree/report
  * ue_props.c    common node properties (geometry, flags, layout)
  * ue_style.c    style properties, selectors, colors, fonts, symbols
- * ue_w_*.c      widget families (create + apply + describe)
+ * ue_w_*.c      widget families (create + apply + describe + methods)
+ * ue_call.c     ui_widget_call (common + per-widget methods) and ui_animate
  *
  * Everything here runs with the display lock held.
  */
@@ -62,11 +63,36 @@ typedef struct ue_widget {
     /** Adds key state (text, value, ...) for ui_get_tree; may be NULL. */
     void (*describe)(lv_obj_t *obj, cJSON *out);
     const char *const *props;  /**< Widget-specific keys, NULL-terminated. */
+
+    /* Optional extensions (phase 4). */
+    /** Render-only array key whose items become sub-objects (tabview "tabs", list "items"). */
+    const char *slots;
+    /**
+     * Creates the sub-object for slot item @p item (a string or an object) at @p index.
+     * Object items then get meta of type @p slot_widget, their common props applied and
+     * their "children" created inside the returned object.
+     */
+    lv_obj_t *(*slot)(lv_obj_t *obj, int index, const cJSON *item, ue_ctx_t *ctx);
+    const struct ue_widget *slot_widget;  /**< Pseudo type of slot objects (create == NULL). */
+    /** Where "children" and child renders go (win/msgbox content); NULL = the object. */
+    lv_obj_t *(*content)(lv_obj_t *obj);
+    bool no_children;  /**< Internal structure only: "children" are rejected. */
+    /**
+     * Runs method @p method; adds results to @p out. Returns false if the method is unknown.
+     * Errors are reported with ue_fail().
+     */
+    bool (*call)(lv_obj_t *obj, const char *method, const cJSON *args, cJSON *out,
+                 ue_ctx_t *ctx);
+    const char *const *methods;  /**< "name(arg, ...)" descriptions, NULL-terminated. */
 } ue_widget_t;
 
 /* Registry: each family file returns its compiled-in widgets. */
 size_t ue_widgets_basic(const ue_widget_t **out);
 size_t ue_widgets_value(const ue_widget_t **out);
+size_t ue_widgets_select(const ue_widget_t **out);
+size_t ue_widgets_data(const ue_widget_t **out);
+size_t ue_widgets_cont(const ue_widget_t **out);
+size_t ue_widgets_misc(const ue_widget_t **out);
 const ue_widget_t *ue_widget_find(const char *type);
 void ue_widget_types(char *buf, size_t len);  /**< Comma-separated list for errors. */
 
@@ -79,6 +105,14 @@ void ue_fail(ue_ctx_t *ctx, const char *fmt, ...) __attribute__((format(printf, 
 ue_meta_t *ue_meta(lv_obj_t *obj);
 /** Finds a widget by id on the LLM screen ("", NULL or "root" = the root). */
 lv_obj_t *ue_find(const char *id);
+/** Finds a widget by id below @p parent. */
+lv_obj_t *ue_find_in(lv_obj_t *parent, const char *id);
+/** Widget type of @p obj, or NULL. */
+static inline const struct ue_widget *ue_type_of(lv_obj_t *obj)
+{
+    ue_meta_t *m = ue_meta(obj);
+    return m ? m->w : NULL;
+}
 /** Keeps @p p alive for the widget's lifetime (replacing slot @p slot). */
 void ue_own(lv_obj_t *obj, int slot, void *p, void (*free_fn)(void *));
 
@@ -119,3 +153,11 @@ static inline const cJSON *ue_get(const cJSON *node, const char *key)
 bool ue_get_int(const cJSON *node, const char *key, int32_t *out, ue_ctx_t *ctx);
 bool ue_get_bool(const cJSON *node, const char *key, bool *out, ue_ctx_t *ctx);
 const char *ue_get_str(const cJSON *node, const char *key, ue_ctx_t *ctx);
+/** Reads "anim": true|false (default off). */
+lv_anim_enable_t ue_get_anim(const cJSON *node, ue_ctx_t *ctx);
+/** Joins a string array (or passes a string) as "a\nb\nc"; lv_malloc'd, NULL if invalid. */
+char *ue_join_options(const cJSON *v, ue_ctx_t *ctx, const char *key);
+
+/* Methods and animations (ue_call.c) */
+extern const char *const UE_COMMON_METHODS[];
+extern const char *const UE_ANIM_PROPS[];
