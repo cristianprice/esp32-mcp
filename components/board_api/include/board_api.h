@@ -1,3 +1,23 @@
+/**
+ * @file board_api.h
+ * @brief Board hardware abstraction layer (HAL) shared by every board port.
+ *
+ * The application and all feature components (UI, MCP tools, ...) talk to the
+ * hardware only through this interface, never through a vendor BSP directly.
+ * That keeps the firmware portable across boards, chips (ESP32-P4, ESP32-S3),
+ * and display resolutions.
+ *
+ * Exactly one implementation is linked per build. It lives in
+ * boards/<MCP_BOARD>/board/ and is selected by the PlatformIO environment
+ * through -DMCP_BOARD=<board> (see platformio.ini and the top-level
+ * CMakeLists.txt).
+ *
+ * Threading: LVGL is not thread-safe. The board port owns the LVGL task, and
+ * any other task that touches LVGL objects must hold the display lock
+ * (board_display_lock() / board_display_unlock()). The lock is recursive, so
+ * code already running inside the LVGL task (e.g. event callbacks) may take it
+ * again without deadlocking.
+ */
 #pragma once
 
 #include <stdbool.h>
@@ -8,24 +28,66 @@
 extern "C" {
 #endif
 
+/**
+ * @brief Static description of what the current board can do.
+ *
+ * Used to size the UI for the panel resolution and to hide features (e.g. MCP
+ * camera tools) that the board does not provide.
+ */
 typedef struct {
-    const char *name;
-    uint16_t width;
-    uint16_t height;
-    bool has_touch;
-    bool has_camera;
-    bool has_backlight;
+    const char *name;    /**< Board identifier, matches MCP_BOARD (e.g. "waveshare_p4_lcd35"). */
+    uint16_t width;      /**< Native panel width in pixels (before rotation). */
+    uint16_t height;     /**< Native panel height in pixels (before rotation). */
+    bool has_touch;      /**< A touch controller is registered as an LVGL input device. */
+    bool has_camera;     /**< Camera capture is implemented by this port. */
+    bool has_backlight;  /**< board_backlight_set() controls a real backlight. */
 } board_caps_t;
 
+/**
+ * @brief Returns the capabilities of the linked board.
+ *
+ * Safe to call at any time, including before board_display_start().
+ * The returned pointer refers to static storage and is never NULL.
+ */
 const board_caps_t *board_get_caps(void);
 
-/* Starts the display, touch, and LVGL task. LVGL is ready on return. */
+/**
+ * @brief Brings up the display, touch input, and the LVGL handler task.
+ *
+ * On success LVGL is initialized and the default display is registered, so
+ * callers may immediately create objects (while holding the display lock).
+ * The backlight is left as the port configures it; call board_backlight_set()
+ * once the first screen has been drawn to avoid showing garbage.
+ *
+ * @return ESP_OK on success, an error code otherwise.
+ */
 esp_err_t board_display_start(void);
 
-/* All LVGL calls from non-LVGL tasks must be wrapped in lock/unlock. */
+/** Pass to board_display_lock() to wait for the lock without a timeout. */
+#define BOARD_LOCK_FOREVER UINT32_MAX
+
+/**
+ * @brief Acquires the recursive LVGL lock.
+ *
+ * Every LVGL call made outside the LVGL task must be wrapped in
+ * board_display_lock() / board_display_unlock().
+ *
+ * @param timeout_ms 0 tries once without waiting; BOARD_LOCK_FOREVER blocks
+ *                   until the lock is available; any other value is a timeout
+ *                   in milliseconds.
+ * @return true if the lock was acquired (and must later be released).
+ */
 bool board_display_lock(uint32_t timeout_ms);
+
+/** @brief Releases a lock acquired with board_display_lock(). */
 void board_display_unlock(void);
 
+/**
+ * @brief Sets the backlight brightness.
+ *
+ * @param percent 0 (off) to 100 (full brightness).
+ * @return ESP_OK, or an error if the board has no controllable backlight.
+ */
 esp_err_t board_backlight_set(int percent);
 
 #ifdef __cplusplus

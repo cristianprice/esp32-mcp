@@ -1,4 +1,8 @@
 # Name,   Type, SubType, Offset,  Size
-nvs,      data, nvs,     0x9000,  0x6000
-phy_init, data, phy,     0xf000,  0x1000
-factory,  app,  factory, 0x10000, 6M
+# Table at 0x9000 (CONFIG_PARTITION_TABLE_OFFSET): the P4 bootloader at 0x2000 exceeds 24 KB.
+# Explicit offsets and an ota_0 app: PlatformIO derives the upload address from this file and
+# only recognizes ota_0 (a factory app would be flashed at 0x10000).
+nvs,      data, nvs,     0xa000,  0x5000
+otadata,  data, ota,     0xf000,  0x2000
+phy_init, data, phy,     0x11000, 0x1000
+ota_0,    app,  ota_0,   0x20000, 6M

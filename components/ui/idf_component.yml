@@ -1,0 +1,3 @@
+# The UI needs LVGL headers; the version must match the board port's LVGL requirement.
+dependencies:
+  lvgl/lvgl: "9.4.*"

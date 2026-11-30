@@ -1,0 +1,36 @@
+/**
+ * @file ui_theme.h
+ * @brief Colors, fonts, and resolution-dependent metrics shared by all screens.
+ *
+ * Nothing in the UI hard-codes pixel sizes: spacing and control sizes are
+ * derived from the active display resolution in ui_theme_init(), so the same
+ * code works on 320x480, 240x240, 800x480, etc.
+ */
+#pragma once
+
+#include "lvgl.h"
+
+typedef struct {
+    lv_color_t bg;        /**< Screen background. */
+    lv_color_t surface;   /**< Raised surfaces such as the toolbar. */
+    lv_color_t text;      /**< Default text color. */
+    lv_color_t ok;        /**< "Link up" / healthy state. */
+    lv_color_t off;       /**< "Link down" / inactive state. */
+    lv_color_t primary;   /**< Default action button color. */
+    lv_color_t danger;    /**< Destructive/stop action color. */
+    const lv_font_t *font_symbol;   /**< Large font for button symbols (falls back to the default font). */
+    const lv_font_t *font_caption;  /**< Font for button captions. */
+    int32_t pad;          /**< Base spacing unit, about 1/40 of the shorter screen side (min 4 px). */
+    int32_t action_size;  /**< Side length of a square action button (40 % of the shorter side). */
+} ui_theme_t;
+
+/**
+ * @brief Computes the theme for the current default display.
+ *
+ * Must run with the display lock held, after the display has been registered
+ * and before any widget is created.
+ */
+void ui_theme_init(void);
+
+/** @brief Returns the theme computed by ui_theme_init(). Never NULL. */
+const ui_theme_t *ui_theme(void);
