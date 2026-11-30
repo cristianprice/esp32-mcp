@@ -103,6 +103,7 @@ void ue_fail(ue_ctx_t *ctx, const char *fmt, ...)
 static void meta_delete_cb(lv_event_t *e)
 {
     ue_meta_t *m = lv_event_get_user_data(e);
+    ue_responsive_free(m->responsive);
     for (int i = 0; i < UE_OWNED_MAX; i++) {
         if (m->owned[i].p) {
             if (m->owned[i].free_fn) {
@@ -233,6 +234,15 @@ void ue_end(void)
 static void reflow(lv_obj_t *obj, ue_ctx_t *ctx)
 {
     ue_meta_t *meta = ue_meta(obj);
+    if (meta && meta->responsive) {
+        ui_engine_report_t rep = {.warnings = ctx->rep->warnings};
+        ue_ctx_t responsive_ctx = {.rep = &rep};
+        snprintf(responsive_ctx.path, sizeof(responsive_ctx.path), "%s", meta->id);
+        ue_responsive_rotate(obj, &responsive_ctx);
+        if (responsive_ctx.failed) {
+            ue_warn(ctx, "orientation override failed for '%s': %s", meta->id, rep.error);
+        }
+    }
     if (meta && meta->auto_flow) {
         lv_flex_flow_t flow = ue_landscape() ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN;
         if (meta->auto_flow == 2) {
@@ -310,6 +320,9 @@ static void validate_node(const cJSON *node, int depth, const char *path, vstate
             return;
         }
     }
+    if (!ue_responsive_validate(node, slot_of ? slot_of->slot_widget : w, ctx)) {
+        return;
+    }
     const cJSON *idj = ue_get(node, "id");
     if (idj) {
         const char *id = cJSON_GetStringValue(idj);
@@ -384,7 +397,7 @@ static bool listed(const char *const *list, const char *key)
 }
 
 /** Applies widget-specific and common keys, warning about unknown ones. */
-static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
+void ue_apply_node_plain(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
 {
     ue_meta_t *m = ue_meta(obj);
     const ue_widget_t *w = m ? m->w : NULL;
@@ -402,6 +415,11 @@ static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     if (!ctx->failed) {
         ue_apply_common(obj, node, ctx);
     }
+}
+
+static void apply_node(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
+{
+    ue_responsive_update(obj, node, ctx);
 }
 
 /** Gives @p obj engine meta (type @p w, optional id); false if out of memory. */
@@ -878,6 +896,14 @@ cJSON *ui_engine_list_widgets(void)
     cJSON_AddStringToObject(notes, "layout",
                             "\"layout\": row|column|row_wrap|column_wrap|grid|none; \"flow\": "
                             "\"auto\" picks row in landscape, column in portrait");
+    cJSON_AddStringToObject(notes, "orientation_overrides",
+                            "portrait/landscape are property objects applied over base properties. "
+                            "ui_update replaces each supplied override object; {} removes it. "
+                            "Styles/geometry/flags restore exactly, and unrelated live values stay. "
+                            "Widget properties not exposed by ui_get_tree need an explicit base value. "
+                            "No ids/children, image sources or textarea links in overrides. "
+                            "For canvas pixel size use on_rotate or a responsive parent. "
+                            "Retained properties: 16 KB budget, 192 style properties, depth 16.");
     cJSON_AddNumberToObject(o, "max_widgets_per_call", CONFIG_UI_ENGINE_MAX_NODES);
     cJSON_AddNumberToObject(o, "max_depth", CONFIG_UI_ENGINE_MAX_DEPTH);
     return o;

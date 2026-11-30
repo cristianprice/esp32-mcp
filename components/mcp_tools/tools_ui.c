@@ -251,7 +251,10 @@ static esp_err_t tool_ui_animate(const cJSON *args, mcp_result_t *res)
     "{cols:[..], rows:[..]} with \"cell\" on children. \"style\": {bg_color:\"#RRGGBB\", " \
     "text_color, font_size, radius, pad_all, border_width, ...}; \"styles\": "             \
     "{\"indicator\": {...}, \"main:pressed\": {...}}. Text may contain {symbol} names "     \
-    "like {wifi} {ok} {home}. Call ui_list_widgets for every type, prop and style key."
+    "like {wifi} {ok} {home}. Optional \"portrait\"/\"landscape\" property objects override " \
+    "the base for that orientation and are re-applied on rotation; ui_update replaces a supplied " \
+    "override object ({} removes it). No structural/source/link overrides; resize canvases via " \
+    "on_rotate or their parent. Call ui_list_widgets for every type, prop and style key."
 
 static const mcp_tool_t TOOLS[] = {
     {

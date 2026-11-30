@@ -11,7 +11,7 @@ const char *const UE_COMMON_PROPS[] = {
     "type", "id", "x", "y", "w", "h", "min_w", "max_w", "min_h", "max_h", "align",
     "hidden", "clickable", "scrollable", "scrollbar", "checked", "disabled", "state",
     "layout", "flow", "gap", "flex_align", "cross_align", "track_align", "flex_grow",
-    "grid", "cell", "style", "styles", "events", "children", NULL,
+    "grid", "cell", "style", "styles", "events", "children", "portrait", "landscape", NULL,
 };
 
 bool ue_is_common_prop(const char *key)
@@ -473,6 +473,9 @@ void ue_apply_common(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
         lv_obj_set_flex_grow(obj, (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v));
     }
     if ((j = ue_get(node, "grid"))) {
+        if (ue_meta(obj)) {
+            ue_meta(obj)->auto_flow = 0;
+        }
         apply_grid(obj, j, ctx);
     }
     if ((j = ue_get(node, "cell"))) {

@@ -510,6 +510,62 @@ void ue_apply_styles(lv_obj_t *obj, const cJSON *styles, ue_ctx_t *ctx)
     }
 }
 
+static bool visit_style(const cJSON *style, lv_style_selector_t selector,
+                         ue_style_visit_fn visit, void *user, ue_ctx_t *ctx)
+{
+    if (!cJSON_IsObject(style)) {
+        ue_fail(ctx, "orientation styles must be objects");
+        return false;
+    }
+    const cJSON *item;
+    cJSON_ArrayForEach(item, style) {
+        bool found = false;
+        for (size_t i = 0; i < sizeof(MULTI) / sizeof(MULTI[0]); i++) {
+            if (!strcmp(item->string, MULTI[i].name)) {
+                for (int j = 0; j < MULTI[i].n; j++) {
+                    visit(user, MULTI[i].props[j], selector);
+                }
+                found = true;
+            }
+        }
+        for (size_t i = 0; i < N_STYLES; i++) {
+            if (!strcmp(item->string, STYLES[i].name)) {
+                visit(user, STYLES[i].prop, selector);
+                found = true;
+            }
+        }
+        if (!found) {
+            ue_fail(ctx, "unknown orientation style '%s'", item->string);
+            return false;
+        }
+    }
+    return !ctx->failed;
+}
+
+bool ue_style_visit(const cJSON *node, ue_style_visit_fn visit, void *user, ue_ctx_t *ctx)
+{
+    const cJSON *style = ue_get(node, "style"), *styles = ue_get(node, "styles");
+    if (style && !visit_style(style, 0, visit, user, ctx)) {
+        return false;
+    }
+    if (styles && !cJSON_IsObject(styles)) {
+        ue_fail(ctx, "orientation 'styles' must be a selector map");
+        return false;
+    }
+    const cJSON *item;
+    cJSON_ArrayForEach(item, styles) {
+        lv_style_selector_t selector;
+        if (!parse_selector(item->string, &selector, ctx)) {
+            ue_fail(ctx, "invalid orientation style selector '%s'", item->string);
+            return false;
+        }
+        if (!visit_style(item, selector, visit, user, ctx)) {
+            return false;
+        }
+    }
+    return !ctx->failed;
+}
+
 cJSON *ue_style_names(void)
 {
     cJSON *a = cJSON_CreateArray();

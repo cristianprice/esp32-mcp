@@ -282,6 +282,26 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
   directions are 90 and 270; use the one matching how the device is held.
 - Percent units and `"flow": "auto"` / `"auto_wrap"` adapt on rotation.
   Home, toolbar and Wi-Fi screens use responsive layouts.
+- Nodes can provide `"portrait": {...}` and `"landscape": {...}` property
+  objects over their base properties. Geometry, flex/grid, cells, flags and
+  styles (including part/state styles) are reversible; default or inherited
+  styles are restored when an override no longer applies. Unrelated live
+  values are left alone. For example:
+
+  ```json
+  {"type":"label","id":"title","text":"Status","w":"fill",
+   "portrait":{"style":{"font_size":20}},
+   "landscape":{"text":"System status","w":"50%","style":{"font_size":28}}}
+  ```
+
+  `ui_update` replaces each supplied orientation object; `{}` removes it.
+  Simple widget state such as text/value can be restored automatically when
+  exposed by `ui_get_tree`; other widget-specific overrides need an explicit
+  base value in the same render/update. Structural keys, image sources and
+  textarea links cannot be overridden. Canvas pixel dimensions/format/background
+  use the canvas tools or `on_rotate`; use a responsive parent to resize its area.
+  Retained properties have a 16 KB per-widget budget, depth limit 16, and at most
+  192 distinct local style properties/selectors.
 - Canvas `on_rotate` defaults to `"scale"`: aspect-fit the artwork into its
   parent's new content area and center it. An original pixel buffer is retained
   until the next drawing/pixel modification, avoiding cumulative scaling loss.
@@ -290,7 +310,7 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
 - `ui_layout_report` reports up to 64 overflow, overlap or clipped-label issues;
   intentional overlays and scrolling content may also be reported.
 - A `display_rotated` event tells the LLM to re-check its layout.
-- Per-orientation property overrides and replayable canvas display lists remain planned.
+- Replayable canvas display lists remain planned.
 
 ### Touch events
 

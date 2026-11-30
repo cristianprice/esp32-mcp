@@ -54,6 +54,7 @@ typedef struct {
     uint8_t auto_flow;
     uint8_t on_rotate;
     int32_t canvas_parent_w, canvas_parent_h;
+    void *responsive;
     ue_owned_t owned[UE_OWNED_MAX];
 } ue_meta_t;
 
@@ -64,6 +65,13 @@ void ue_events_rotation(void);
 void ue_relayout(ue_ctx_t *ctx);
 void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx);
 void ue_canvas_changed(lv_obj_t *obj);
+void ue_apply_node_plain(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx);
+void ue_responsive_update(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx);
+void ue_responsive_rotate(lv_obj_t *obj, ue_ctx_t *ctx);
+void ue_responsive_free(void *responsive);
+bool ue_responsive_validate(const cJSON *node, const struct ue_widget *widget, ue_ctx_t *ctx);
+typedef void (*ue_style_visit_fn)(void *user, lv_style_prop_t prop, lv_style_selector_t selector);
+bool ue_style_visit(const cJSON *node, ue_style_visit_fn visit, void *user, ue_ctx_t *ctx);
 
 /** Widget type registry entry. */
 typedef struct ue_widget {

@@ -157,6 +157,8 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
         if (old) {
             ue_warn(ctx, "canvas buffer resized/reformatted; previous pixels cleared");
         }
+        meta->canvas_parent_w = lv_obj_get_content_width(parent);
+        meta->canvas_parent_h = lv_obj_get_content_height(parent);
     }
     if (ue_get(node, "bg")) {
         ue_canvas_changed(obj);
@@ -169,8 +171,6 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
             ue_warn(ctx, "'bg' must be a color or 'transparent'");
             return;
         }
-        meta->canvas_parent_w = lv_obj_get_content_width(parent);
-        meta->canvas_parent_h = lv_obj_get_content_height(parent);
         lv_canvas_fill_bg(obj, color, opa);
     }
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
