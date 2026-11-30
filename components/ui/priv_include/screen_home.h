@@ -17,5 +17,8 @@
  */
 lv_obj_t *screen_home_create(void);
 
-/** @brief Switches the MCP button between "Start" and "Stop". No-op before creation. */
-void screen_home_set_mcp_running(bool running);
+/**
+ * @brief Switches the MCP button between "Start" and "Stop" and shows the
+ *        endpoint URL (hidden when NULL/empty). No-op before creation.
+ */
+void screen_home_set_mcp_running(bool running, const char *url);

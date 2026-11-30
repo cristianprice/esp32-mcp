@@ -78,9 +78,14 @@ void ui_set_ap(bool active, const char *ssid, const char *ip, const char *mac);
 
 /**
  * @brief Reflects the MCP server state on the home screen button
- *        (play symbol / "Start MCP" vs. stop symbol / "Stop MCP").
+ *        (play symbol / "Start MCP" vs. stop symbol / "Stop MCP") and shows
+ *        the endpoint URL below the buttons.
+ *
+ * @param running true while the server is listening.
+ * @param url     Endpoint clients should use (e.g. "http://10.0.0.5/mcp");
+ *                NULL/empty while stopped or without an IP.
  */
-void ui_set_mcp_running(bool running);
+void ui_set_mcp_running(bool running, const char *url);
 
 #ifdef __cplusplus
 }

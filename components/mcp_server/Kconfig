@@ -1,0 +1,43 @@
+menu "MCP server"
+
+    config MCP_AUTOSTART
+        bool "Start the MCP server at boot"
+        default n
+        help
+            When disabled, the server is started from the home screen button.
+
+    config MCP_HTTP_PORT
+        int "HTTP port"
+        range 1 65535
+        default 80
+
+    config MCP_MAX_BODY_KB
+        int "Max request body (KB)"
+        range 16 16384
+        default 4096 if SPIRAM
+        default 64
+        help
+            Largest JSON-RPC request accepted. Bodies are received straight
+            into PSRAM (internal RAM on boards without PSRAM), so on PSRAM
+            boards this can be large enough for full-screen pixel data.
+            Larger requests are rejected with HTTP 413 before allocating.
+
+    config MCP_MAX_TOOLS
+        int "Max registered tools"
+        range 8 256
+        default 96
+
+    config MCP_HTTP_STACK
+        int "HTTP server task stack (bytes)"
+        range 4096 32768
+        default 6144
+        help
+            The HTTP task only receives bodies and sends responses; tools run
+            on the cmd_queue worker task, whose stack is set by the app.
+
+    config MCP_QUEUE_WAIT_MS
+        int "Max wait for a free command queue slot (ms)"
+        range 100 60000
+        default 5000
+
+endmenu

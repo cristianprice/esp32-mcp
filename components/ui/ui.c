@@ -130,11 +130,11 @@ void ui_set_ap(bool active, const char *ssid, const char *ip, const char *mac)
     }
 }
 
-void ui_set_mcp_running(bool running)
+void ui_set_mcp_running(bool running, const char *url)
 {
-    ESP_LOGI(TAG, "MCP %s", running ? "running" : "stopped");
+    ESP_LOGI(TAG, "MCP %s %s", running ? "running" : "stopped", url ? url : "");
     if (s_ready && board_display_lock(BOARD_LOCK_FOREVER)) {
-        screen_home_set_mcp_running(running);
+        screen_home_set_mcp_running(running, url);
         board_display_unlock();
     }
 }

@@ -65,9 +65,10 @@ features a board does not have (for example, no camera tools without a camera).
 | Board HAL + Waveshare BSP port (display, touch, backlight, PSRAM) | ✅ Done, verified on hardware |
 | On-device UI: status toolbar (STA + AP, SSID, IP) and home screen | ✅ Done |
 | Ordered command queue for HTTP/MCP requests | ✅ Done |
-| Wi-Fi manager: join a hotspot (STA) or create one (AP) | 🚧 In progress |
-| Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | 🚧 In progress |
-| MCP server over Streamable HTTP (`POST /mcp`) | 📋 Planned |
+| Wi-Fi manager: join a hotspot (STA) or create one (AP) | ✅ Done, verified on hardware |
+| Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | ✅ Done, verified on hardware |
+| MCP server over Streamable HTTP (`POST /mcp`), PSRAM request bodies | ✅ Done, verified on hardware |
+| MCP tools: `device_info`, `wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget` | ✅ Done |
 | LVGL widget tools (all widgets) with PSRAM-backed LVGL memory | 📋 Planned |
 | LVGL canvas drawing tools | 📋 Planned |
 | Orientation-aware layout and drawing | 📋 Planned |
@@ -104,26 +105,46 @@ features a board does not have (for example, no camera tools without a camera).
   `CONFIG_WIFI_MGR_AP_SSID`) with a **random WPA2 password**, which is shown on the screen. The
   hotspot is never open.
 - Settings are saved in flash (NVS) and restored on boot.
-- If the saved network cannot be joined within about 20 s, the hotspot is
-  started as well so the device remains reachable. The station keeps retrying.
-- Configurable from the touch screen and, later, by the LLM through MCP tools
+- If the saved network cannot be joined within about 20 s, the device switches
+  to its hotspot for the rest of that boot so it stays reachable (the saved
+  network is kept and tried again on the next boot).
+- Configurable from the touch screen and by the LLM through MCP tools
   (`wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget`).
 - On ESP32-P4 the standard `esp_wifi` API is provided by `esp_wifi_remote` and
   `esp_hosted`, which talk to the ESP32-C6. On ESP32-S3 the native driver is
   used. The application code is identical.
 
-### MCP server (planned)
+### MCP server
 
-- Transport: **MCP Streamable HTTP**, `POST http://<device-ip>/mcp`, JSON-RPC 2.0.
-- Supports `initialize`, `ping`, `tools/list` and `tools/call`. Tool results use
-  `text` and `image` content (JPEG).
+- Transport: **MCP Streamable HTTP**, `POST http://<device-ip>/mcp`, JSON-RPC 2.0
+  (single messages and batches). Replies are plain `application/json`;
+  notifications get `202 Accepted`. `GET /` shows a short info page.
+- Supports `initialize` (protocol 2025-06-18, 2025-03-26, 2024-11-05), `ping`,
+  `tools/list` and `tools/call`. Tool results carry `text` content plus
+  `structuredContent`; tool failures come back with `isError: true` and a
+  readable message. Image content (JPEG) is planned for screenshots and camera.
+- Started and stopped with the **Start/Stop MCP** button (or at boot with
+  `CONFIG_MCP_AUTOSTART`). While running, the endpoint URL is shown on the
+  home screen and follows the current Wi-Fi address.
 - **Large requests are held in PSRAM**: request bodies, parsed JSON, decoded
   pixel/image data and responses all live in PSRAM, so a single call can carry
   up to `CONFIG_MCP_MAX_BODY_KB` (4 MB on the P4, 64 KB on boards without
-  PSRAM). Oversized requests get a clear error that states the limit.
+  PSRAM). Oversized requests get HTTP 413 with a JSON-RPC error stating the
+  limit; out-of-memory gets 503. Measured: a 2 MB request is received in about
+  5 s over Wi-Fi and parsed in about 130 ms.
 - Every request goes through a **FIFO command queue** that runs one command at a
   time, so commands from the LLM are applied in exactly the order they arrive.
 - Tools are listed based on board capabilities (no camera → no camera tools).
+
+Available tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `device_info` | Board (resolution, touch, camera), firmware, uptime, memory, max request size, Wi-Fi summary |
+| `wifi_status` | Mode, joined network, IP, RSSI, MACs, hotspot name and clients |
+| `wifi_scan` | Nearby networks with signal, channel and security |
+| `wifi_configure` | Switch to `sta` (join `ssid`/`password`) or `ap` (`ap_ssid`/`ap_password`); applied ~1 s after replying |
+| `wifi_forget` | Forget the saved network and switch to the hotspot |
 
 ### LVGL widgets (planned)
 
@@ -227,12 +248,15 @@ src/main.c                      Boot sequence and wiring between components
 components/
   board_api/                    Board HAL interface (display, lock, backlight, capabilities)
   cmd_queue/                    FIFO command execution for HTTP/MCP requests
+  mcp_server/                   MCP transport (esp_http_server), JSON-RPC, tool registry, PSRAM allocator
+  mcp_tools/                    Tool implementations, one file per area (system, Wi-Fi, ...)
   ui/                           On-device UI, one file per feature/screen
     ui.c                        Public API, locking, action dispatch
     ui_theme.c                  Colors, fonts, resolution-based sizes
     widgets/ui_toolbar.c        Wi-Fi status toolbar
     widgets/ui_action_button.c  Symbol + caption button
-    screens/screen_home.c       Home screen
+    screens/screen_home.c       Home screen (Wi-Fi / MCP buttons, MCP URL)
+    screens/screen_wifi.c       Wi-Fi configuration screen
   wifi_manager/                 STA / soft-AP manager with NVS persistence
 boards/
   waveshare_p4_lcd35/
@@ -290,8 +314,6 @@ changing the board profile or when the build directory is corrupted.
 
 ## Connecting an MCP client
 
-Once the MCP server is implemented:
-
 1. Power the board. The toolbar shows the hotspot name and IP address.
 2. Either join the device's hotspot (password shown on screen), or use the
    **Wi-Fi** screen to connect the device to your network.
@@ -302,8 +324,13 @@ Once the MCP server is implemented:
 { "mcpServers": { "esp32": { "type": "http", "url": "http://192.168.4.1/mcp" } } }
 ```
 
-When the device is on your network, use the station IP address shown in the
-toolbar instead of `192.168.4.1`.
+When the device is on your network, use the URL shown under the buttons
+(station IP) instead of `192.168.4.1`. Quick check with curl:
+
+```sh
+curl -s http://<device-ip>/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"device_info"}}'
+```
 
 ---
 

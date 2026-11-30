@@ -11,14 +11,15 @@
  *      never sees uninitialized panel memory.
  *   6. Start the Wi-Fi manager (saved STA/AP config, or a generated hotspot on
  *      first boot). Its status updates are mirrored on the toolbar.
- *
- * The MCP HTTP server is a later phase; its UI hook is already in place
- * (see on_action()).
+ *   7. Register the MCP tools and start the MCP control task. The server is
+ *      started/stopped from the home screen button (or at boot with
+ *      CONFIG_MCP_AUTOSTART); its URL follows the current Wi-Fi address.
  *
  * Diagnostics: the boot banner logs the reset reason (to spot crash loops and
  * brownouts), firmware/IDF versions, and free memory after every stage; a
  * periodic health line logs heap levels and their low-water marks.
  */
+#include <stdio.h>
 #include "board_api.h"
 #include "cmd_queue.h"
 #include "esp_heap_caps.h"
@@ -27,12 +28,23 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "mcp_server.h"
+#include "mcp_tools.h"
 #include "ui.h"
 #include "wifi_manager.h"
 
 static const char *TAG = "app";
 
 #define HEALTH_PERIOD_S 60  /**< Interval of the periodic memory/health log line. */
+#define CMD_QUEUE_STACK 16384  /**< Worker runs JSON-RPC dispatch + tools (cJSON recursion). */
+
+/* Notification bits for the MCP control task. */
+#define MCP_CTL_TOGGLE BIT0   /**< Start the server if stopped, stop it if running. */
+#define MCP_CTL_REFRESH BIT1  /**< Wi-Fi address changed: update the URL shown. */
+
+static TaskHandle_t s_mcp_ctl;
 
 /** Readable reset reason, so crash loops and brownouts stand out in the log. */
 static const char *reset_reason_name(esp_reset_reason_t r)
@@ -74,6 +86,49 @@ static void health_cb(void *arg)
              (long long)(esp_timer_get_time() / 1000000));
 }
 
+/** Shows the server state and its URL (STA address if connected, else the hotspot's). */
+static void mcp_publish_state(void)
+{
+    bool running = mcp_server_is_running();
+    char url[48] = "";
+    if (running) {
+        wifi_mgr_status_t st;
+        wifi_manager_get_status(&st);
+        const char *ip = st.sta_connected ? st.sta_ip : (st.ap_active ? st.ap_ip : "");
+        if (ip[0]) {
+            if (CONFIG_MCP_HTTP_PORT == 80) {
+                snprintf(url, sizeof(url), "http://%s/mcp", ip);
+            } else {
+                snprintf(url, sizeof(url), "http://%s:%d/mcp", ip, CONFIG_MCP_HTTP_PORT);
+            }
+        }
+    }
+    ui_set_mcp_running(running, url);
+}
+
+/**
+ * Starts/stops the MCP server outside the LVGL task: httpd_stop() waits for
+ * an in-flight request, which may itself need the display lock.
+ */
+static void mcp_ctl_task(void *arg)
+{
+#ifdef CONFIG_MCP_AUTOSTART
+    xTaskNotify(xTaskGetCurrentTaskHandle(), MCP_CTL_TOGGLE, eSetBits);
+#endif
+    for (;;) {
+        uint32_t bits = 0;
+        xTaskNotifyWait(0, UINT32_MAX, &bits, portMAX_DELAY);
+        if (bits & MCP_CTL_TOGGLE) {
+            esp_err_t err = mcp_server_is_running() ? mcp_server_stop() : mcp_server_start();
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "MCP toggle failed: %s", esp_err_to_name(err));
+            }
+            log_mem("mcp");
+        }
+        mcp_publish_state();
+    }
+}
+
 /**
  * Handles taps on the home screen buttons.
  *
@@ -87,7 +142,10 @@ static void on_action(ui_action_t action, void *user_ctx)
         /* The UI opens its Wi-Fi screen itself; nothing else to do here. */
         break;
     case UI_ACTION_MCP_TOGGLE:
-        ESP_LOGI(TAG, "MCP toggle pressed (MCP server not implemented yet)");
+        ESP_LOGI(TAG, "MCP toggle pressed");
+        if (s_mcp_ctl) {
+            xTaskNotify(s_mcp_ctl, MCP_CTL_TOGGLE, eSetBits);
+        }
         break;
     }
 }
@@ -105,6 +163,9 @@ static void on_wifi_status(const wifi_mgr_status_t *st, void *user_ctx)
              (unsigned)st->ap_clients, st->sta_fallback ? " (fallback)" : "");
     ui_set_sta(st->sta_connected, st->sta_ssid, st->sta_ip, st->sta_mac);
     ui_set_ap(st->ap_active, st->ap_ssid, st->ap_ip, st->ap_mac);
+    if (s_mcp_ctl) {
+        xTaskNotify(s_mcp_ctl, MCP_CTL_REFRESH, eSetBits);
+    }
 }
 
 void app_main(void)
@@ -128,7 +189,9 @@ void app_main(void)
     log_mem("boot");
 
     /* Serializes HTTP/MCP commands so they execute one at a time, in arrival order. */
-    ESP_ERROR_CHECK(cmd_queue_start(NULL));
+    cmd_queue_config_t qcfg = CMD_QUEUE_DEFAULT_CONFIG();
+    qcfg.stack_size = CMD_QUEUE_STACK;
+    ESP_ERROR_CHECK(cmd_queue_start(&qcfg));
     ESP_ERROR_CHECK(board_display_start());
     log_mem("display");
     ESP_ERROR_CHECK(ui_init(on_action, NULL));
@@ -141,6 +204,13 @@ void app_main(void)
         ESP_LOGE(TAG, "Wi-Fi manager failed to start: %s", esp_err_to_name(err));
     }
     log_mem("wifi");
+
+    if (mcp_tools_register_all() != ESP_OK) {
+        ESP_LOGE(TAG, "some MCP tools failed to register (see above)");
+    }
+    if (xTaskCreate(mcp_ctl_task, "mcp_ctl", 4096, NULL, 4, &s_mcp_ctl) != pdPASS) {
+        ESP_LOGE(TAG, "MCP control task not created");
+    }
 
     const esp_timer_create_args_t health_args = {.callback = health_cb, .name = "health"};
     esp_timer_handle_t health_timer;
