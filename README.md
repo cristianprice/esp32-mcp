@@ -307,10 +307,17 @@ Example `canvas_draw` arguments (creates `canvas` automatically):
   until the next drawing/pixel modification, avoiding cumulative scaling loss.
   `"keep"` centers the original buffer without resizing; `"clear"` resizes to
   the parent and clears. Explicit `ui_update` resizing still clears pixels.
+- `"redraw"` resizes the canvas to its parent's new content area and replays
+  its display list: every successful `canvas_draw` operation since the last
+  `fill`/`clear` (or `bg`), up to 256 KB / 256 calls per canvas. Use
+  `"normalized": true` so shapes keep their relative positions. Image ops need
+  their `ref` to stay loaded. `canvas_set_pixels` or exceeding the limit makes
+  the list non-replayable until the next `fill`/`clear`; rotation then falls
+  back to `"scale"` with a warning. `ui_get_tree` reports `display_list`
+  {batches, bytes, replayable}.
 - `ui_layout_report` reports up to 64 overflow, overlap or clipped-label issues;
   intentional overlays and scrolling content may also be reported.
 - A `display_rotated` event tells the LLM to re-check its layout.
-- Replayable canvas display lists remain planned.
 
 ### Touch events
 

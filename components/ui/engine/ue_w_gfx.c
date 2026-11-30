@@ -25,7 +25,13 @@ void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx)
     if (!old || pw < 1 || ph < 1) {
         return;
     }
-    if (meta->on_rotate == 1) {
+    int policy = meta->on_rotate;
+    if (policy == UE_ROTATE_REDRAW && !ue_canvas_list_replayable(obj)) {
+        ue_warn(ctx, "canvas '%s' has non-replayable pixels (canvas_set_pixels or display "
+                "list limit); scaled instead of redrawn", meta->id);
+        policy = UE_ROTATE_SCALE;
+    }
+    if (policy == UE_ROTATE_KEEP) {
         lv_obj_set_size(obj, old->draw.header.w, old->draw.header.h);
     } else {
         ue_gfx_image_t *source = meta->owned[UE_OWN_WIDGET2].p;
@@ -34,7 +40,7 @@ void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx)
         }
         int sw = source->draw.header.w, sh = source->draw.header.h;
         int w = pw, h = ph;
-        if (meta->on_rotate == 0) {
+        if (policy == UE_ROTATE_SCALE) {
             if ((int64_t)pw * sh <= (int64_t)ph * sw) {
                 h = LV_MAX(1, (int64_t)pw * sh / sw);
             } else {
@@ -46,7 +52,7 @@ void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx)
             lv_obj_set_size(obj, old->draw.header.w, old->draw.header.h);
             return;
         }
-        if (meta->on_rotate == 0) {
+        if (policy == UE_ROTATE_SCALE) {
             unsigned bytes = lv_color_format_get_size(source->draw.header.cf);
             for (int y = 0; y < h; y++) {
                 const uint8_t *row = source->draw.data +
@@ -66,6 +72,11 @@ void ue_canvas_rotate(lv_obj_t *obj, ue_ctx_t *ctx)
         lv_canvas_set_draw_buf(obj, &image->draw);
         ue_own(obj, UE_OWN_WIDGET, image, ue_gfx_release);
         lv_obj_set_size(obj, w, h);
+        if (policy == UE_ROTATE_REDRAW) {
+            ue_canvas_list_replay(obj, ctx);
+        } else if (policy == UE_ROTATE_CLEAR) {
+            ue_canvas_list_reset(obj, NULL);
+        }
     }
     lv_obj_center(obj);
     meta->canvas_parent_w = pw;
@@ -132,13 +143,15 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
     const char *policy = ue_get_str(node, "on_rotate", ctx);
     if (policy) {
         if (!strcmp(policy, "scale")) {
-            meta->on_rotate = 0;
+            meta->on_rotate = UE_ROTATE_SCALE;
         } else if (!strcmp(policy, "keep")) {
-            meta->on_rotate = 1;
+            meta->on_rotate = UE_ROTATE_KEEP;
         } else if (!strcmp(policy, "clear")) {
-            meta->on_rotate = 2;
+            meta->on_rotate = UE_ROTATE_CLEAR;
+        } else if (!strcmp(policy, "redraw")) {
+            meta->on_rotate = UE_ROTATE_REDRAW;
         } else {
-            ue_fail(ctx, "'on_rotate' must be scale, keep or clear");
+            ue_fail(ctx, "'on_rotate' must be scale, keep, clear or redraw");
         }
     }
     if (ctx->failed) {
@@ -151,6 +164,7 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
             return;
         }
         ue_canvas_changed(obj);
+        ue_canvas_list_reset(obj, NULL);
         lv_canvas_set_draw_buf(obj, &image->draw);
         ue_own(obj, UE_OWN_WIDGET, image, ue_gfx_release);
         lv_obj_set_size(obj, w, h);
@@ -172,6 +186,12 @@ static void canvas_apply(lv_obj_t *obj, const cJSON *node, ue_ctx_t *ctx)
             return;
         }
         lv_canvas_fill_bg(obj, color, opa);
+        cJSON *fill = cJSON_CreateObject();
+        if (fill && cJSON_AddStringToObject(fill, "op", "fill")) {
+            cJSON_AddItemToObject(fill, "color", cJSON_Duplicate(ue_get(node, "bg"), true));
+        }
+        ue_canvas_list_reset(obj, fill);
+        cJSON_Delete(fill);
     }
     lv_obj_remove_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
 }
@@ -186,8 +206,9 @@ static void gfx_describe(lv_obj_t *obj, cJSON *out)
                                 "rgb565" : "argb8888");
         cJSON_AddNumberToObject(out, "buffer_bytes", image->draw.data_size);
         if (lv_obj_check_type(obj, &lv_canvas_class)) {
-            static const char *const policies[] = {"scale", "keep", "clear"};
+            static const char *const policies[] = {"scale", "keep", "clear", "redraw"};
             cJSON_AddStringToObject(out, "on_rotate", policies[ue_meta(obj)->on_rotate]);
+            ue_canvas_list_describe(obj, out);
         }
     }
 }
@@ -237,7 +258,8 @@ static const char *const IMAGE_PROPS[] = {
 static const ue_widget_t WIDGETS[] = {
     {.type = "canvas", .desc = "Pixel canvas: format rgb565|argb8888, bg color|transparent. "
      "w/h allocate the pixel buffer (max 2048 each); explicit resizing clears pixels. "
-     "on_rotate: scale (default, aspect-fit), keep or clear. Use canvas_* tools.",
+     "on_rotate: scale (default, aspect-fit), keep, clear, or redraw (resize to parent and "
+     "replay recorded canvas_draw ops; use normalized coordinates). Use canvas_* tools.",
      .create = lv_canvas_create, .apply = canvas_apply, .describe = gfx_describe,
      .props = CANVAS_PROPS, .no_children = true},
     {.type = "image", .desc = "Image from base64 src (PNG/JPEG/BMP or data URL) or loaded ref. "

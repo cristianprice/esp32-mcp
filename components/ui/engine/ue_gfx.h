@@ -18,3 +18,13 @@ uint8_t *ue_gfx_base64(const char *text, size_t *len, ue_ctx_t *ctx);
 cJSON *ue_gfx_info(void);
 int ue_gfx_int(const cJSON *args, const char *key, int def, int min, int max, ue_ctx_t *ctx);
 lv_obj_t *ue_canvas_find(const char *id, ue_ctx_t *ctx);
+
+/* Canvas on_rotate policies (ue_meta_t.on_rotate). */
+enum { UE_ROTATE_SCALE, UE_ROTATE_KEEP, UE_ROTATE_CLEAR, UE_ROTATE_REDRAW };
+
+/* Display list: replayable record of successful canvas_draw operations. */
+void ue_canvas_list_reset(lv_obj_t *canvas, const cJSON *fill_op);
+void ue_canvas_list_break(lv_obj_t *canvas);
+bool ue_canvas_list_replayable(lv_obj_t *canvas);
+bool ue_canvas_list_replay(lv_obj_t *canvas, ue_ctx_t *ctx);
+void ue_canvas_list_describe(lv_obj_t *canvas, cJSON *out);

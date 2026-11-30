@@ -122,7 +122,7 @@ static const mcp_tool_t TOOLS[] = {
       "(4 bytes/pixel). Canvas/image pixels share a PSRAM budget (ui_list_widgets.graphics).",
      .input_schema = OBJECT ID "\"parent\":{\"type\":\"string\"}," GEOMETRY ","
       "\"format\":{\"enum\":[\"rgb565\",\"argb8888\"]},"
-      "\"on_rotate\":{\"enum\":[\"scale\",\"keep\",\"clear\"],\"default\":\"scale\"},"
+      "\"on_rotate\":{\"enum\":[\"scale\",\"keep\",\"clear\",\"redraw\"],\"default\":\"scale\"},"
       "\"bg\":{\"type\":\"string\",\"description\":\"Color or transparent\"},"
       "\"style\":{\"type\":\"object\"}}}"},
     {.name = "canvas_draw", .fn = tool_canvas_draw,
@@ -138,7 +138,10 @@ static const mcp_tool_t TOOLS[] = {
       "Rect/circle gradient={type:horizontal|vertical|linear|radial|conical,"
       "stops:[color or {color,pos:0..255,opa}],x1,y1,x2,y2,cx,cy,r,start,end,extend:pad|repeat|reflect}; "
       "gradient coordinates are local pixels. Up to 1024 ops and 256 points per shape. "
-      "Errors report how many preceding ops were applied. Clear with {op:'clear',color:'transparent'}.",
+      "Errors report how many preceding ops were applied. Clear with {op:'clear',color:'transparent'}. "
+      "Successful ops are recorded (a fill/clear drops earlier ones; 256 KB/256 calls per canvas) so "
+      "on_rotate='redraw' can resize to the parent and replay them; canvas_set_pixels disables replay "
+      "until the next fill/clear.",
      .input_schema = OBJECT ID "\"ops\":{\"type\":\"array\",\"maxItems\":1024,"
       "\"items\":{\"type\":\"object\",\"required\":[\"op\"],"
       "\"properties\":{\"op\":{\"enum\":[\"fill\",\"clear\",\"rect\",\"circle\",\"line\",\"polyline\","

@@ -27,6 +27,7 @@ enum {
     UE_OWN_GRID_ROWS,  /**< Grid row template. */
     UE_OWN_WIDGET,     /**< Widget-specific (button map, accepted chars, scale labels). */
     UE_OWN_WIDGET2,    /**< Second widget-specific buffer (ctrl map, section styles). */
+    UE_OWN_WIDGET3,    /**< Third widget-specific buffer (canvas display list). */
     UE_OWNED_MAX
 };
 

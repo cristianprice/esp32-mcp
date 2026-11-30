@@ -434,6 +434,197 @@ static void draw_op(lv_obj_t *canvas, const cJSON *op, bool default_norm, ue_ctx
     ue_gfx_release(image);
 }
 
+#define LIST_MAX_BYTES (256 * 1024)
+#define LIST_MAX_BATCHES 256
+
+typedef struct {
+    char *json;
+    size_t len;
+    bool norm;
+} list_batch_t;
+
+typedef struct {
+    int n;
+    size_t bytes;
+    bool broken;
+    list_batch_t batch[LIST_MAX_BATCHES];
+} draw_list_t;
+
+static void list_clear(draw_list_t *list)
+{
+    for (int i = 0; i < list->n; i++) {
+        ue_gfx_free(list->batch[i].json);
+    }
+    list->n = 0;
+    list->bytes = 0;
+}
+
+static void list_free(void *p)
+{
+    if (p) {
+        list_clear(p);
+        lv_free(p);
+    }
+}
+
+static draw_list_t *canvas_list(lv_obj_t *canvas, bool create)
+{
+    ue_meta_t *meta = ue_meta(canvas);
+    if (!meta) {
+        return NULL;
+    }
+    draw_list_t *list = meta->owned[UE_OWN_WIDGET3].p;
+    if (!list && create) {
+        list = lv_zalloc(sizeof(*list));
+        if (list) {
+            ue_own(canvas, UE_OWN_WIDGET3, list, list_free);
+        }
+    }
+    return list;
+}
+
+static bool list_append(draw_list_t *list, const cJSON *ops, bool norm)
+{
+    char *text = cJSON_PrintUnformatted(ops);
+    if (!text) {
+        return false;
+    }
+    size_t len = strlen(text);
+    bool ok = false;
+    if (list->n < LIST_MAX_BATCHES && list->bytes + len <= LIST_MAX_BYTES) {
+        ue_ctx_t quiet_ctx = {.rep = &(ui_engine_report_t){0}};
+        char *copy = ue_gfx_alloc(len + 1, &quiet_ctx);
+        if (copy) {
+            memcpy(copy, text, len + 1);
+            list->batch[list->n++] = (list_batch_t){copy, len, norm};
+            list->bytes += len;
+            ok = true;
+        }
+    }
+    cJSON_free(text);
+    return ok;
+}
+
+static void list_mark_broken(draw_list_t *list)
+{
+    list_clear(list);
+    list->broken = true;
+}
+
+void ue_canvas_list_reset(lv_obj_t *canvas, const cJSON *fill_op)
+{
+    draw_list_t *list = canvas_list(canvas, true);
+    if (!list) {
+        return;
+    }
+    list_clear(list);
+    list->broken = false;
+    if (fill_op) {
+        cJSON *ops = cJSON_CreateArray();
+        if (!ops || !cJSON_AddItemToArray(ops, cJSON_Duplicate(fill_op, true)) ||
+            !list_append(list, ops, false)) {
+            list_mark_broken(list);
+        }
+        cJSON_Delete(ops);
+    }
+}
+
+void ue_canvas_list_break(lv_obj_t *canvas)
+{
+    draw_list_t *list = canvas_list(canvas, true);
+    if (list) {
+        list_mark_broken(list);
+    }
+}
+
+/** Records the first @p done ops; a fill/clear supersedes everything before it. */
+static void list_record(lv_obj_t *canvas, const cJSON *ops, int done, bool norm)
+{
+    draw_list_t *list = canvas_list(canvas, true);
+    if (!list || done < 1) {
+        return;
+    }
+    int start = 0, i = 0;
+    const cJSON *op;
+    cJSON_ArrayForEach(op, ops) {
+        if (i >= done) {
+            break;
+        }
+        const char *kind = arg_string(op, "op", "");
+        if (!strcmp(kind, "fill") || !strcmp(kind, "clear")) {
+            start = i;
+            list_clear(list);
+            list->broken = false;
+        }
+        i++;
+    }
+    if (list->broken) {
+        return;
+    }
+    cJSON *slice = cJSON_CreateArray();
+    i = 0;
+    cJSON_ArrayForEach(op, ops) {
+        if (i >= done) {
+            break;
+        }
+        if (i++ >= start && slice &&
+            !cJSON_AddItemToArray(slice, cJSON_Duplicate(op, true))) {
+            cJSON_Delete(slice);
+            slice = NULL;
+        }
+    }
+    if (!slice || !list_append(list, slice, norm)) {
+        list_mark_broken(list);
+    }
+    cJSON_Delete(slice);
+}
+
+bool ue_canvas_list_replayable(lv_obj_t *canvas)
+{
+    draw_list_t *list = canvas_list(canvas, false);
+    return !list || !list->broken;
+}
+
+bool ue_canvas_list_replay(lv_obj_t *canvas, ue_ctx_t *ctx)
+{
+    draw_list_t *list = canvas_list(canvas, false);
+    if (!list) {
+        return true;
+    }
+    if (list->broken) {
+        return false;
+    }
+    int failures = 0;
+    char first_error[96] = "";
+    for (int b = 0; b < list->n; b++) {
+        cJSON *ops = cJSON_ParseWithLength(list->batch[b].json, list->batch[b].len);
+        const cJSON *op;
+        cJSON_ArrayForEach(op, ops) {
+            ui_engine_report_t rep = {0};
+            ue_ctx_t op_ctx = {.rep = &rep};
+            draw_op(canvas, op, list->batch[b].norm, &op_ctx);
+            if (op_ctx.failed && !failures++) {
+                snprintf(first_error, sizeof(first_error), "%s", rep.error);
+            }
+        }
+        cJSON_Delete(ops);
+    }
+    if (failures) {
+        ue_warn(ctx, "canvas redraw: %d operation(s) failed, first: %s", failures, first_error);
+    }
+    lv_obj_invalidate(canvas);
+    return true;
+}
+
+void ue_canvas_list_describe(lv_obj_t *canvas, cJSON *out)
+{
+    draw_list_t *list = canvas_list(canvas, false);
+    cJSON *o = cJSON_AddObjectToObject(out, "display_list");
+    cJSON_AddNumberToObject(o, "batches", list ? list->n : 0);
+    cJSON_AddNumberToObject(o, "bytes", list ? list->bytes : 0);
+    cJSON_AddBoolToObject(o, "replayable", !list || !list->broken);
+}
+
 static cJSON *canvas_result(lv_obj_t *canvas, const char *id, const char *count, int n)
 {
     lv_draw_buf_t *buf = lv_canvas_get_draw_buf(canvas);
@@ -496,6 +687,7 @@ cJSON *ui_engine_canvas_draw(const cJSON *args, ui_engine_report_t *rep)
             }
             done++;
         }
+        list_record(canvas, ops, done, cJSON_IsTrue(ue_get(args, "normalized")));
         lv_obj_invalidate(canvas);
     }
     cJSON *out = ctx.failed ? NULL : canvas_result(canvas, id, "drawn", done);
@@ -588,6 +780,7 @@ cJSON *ui_engine_canvas_set_pixels(const cJSON *args, ui_engine_report_t *rep)
     if (ctx.failed) {
         goto end;
     }
+    ue_canvas_list_break(canvas);
     int count = points ? cJSON_GetArraySize(points) : pw * ph;
     const cJSON *entry = points ? points->child : pixels ? pixels->child : NULL;
     const cJSON *row = rows ? rows->child : NULL;
