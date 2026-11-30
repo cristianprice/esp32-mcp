@@ -69,7 +69,8 @@ features a board does not have (for example, no camera tools without a camera).
 | Wi-Fi configuration screen (scan, password keyboard, hotspot switch) | ✅ Done, verified on hardware |
 | MCP server over Streamable HTTP (`POST /mcp`), PSRAM request bodies | ✅ Done, verified on hardware |
 | MCP tools: `device_info`, `wifi_status`, `wifi_scan`, `wifi_configure`, `wifi_forget` | ✅ Done |
-| LVGL widget tools (all widgets) with PSRAM-backed LVGL memory | 📋 Planned |
+| UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware (17 widget types) |
+| Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | 📋 Planned |
 | LVGL canvas drawing tools | 📋 Planned |
 | Orientation-aware layout and drawing | 📋 Planned |
 | Touch events for the LLM | 📋 Planned |
@@ -140,25 +141,53 @@ Available tools:
 
 | Tool | Purpose |
 | --- | --- |
-| `device_info` | Board (resolution, touch, camera), firmware, uptime, memory, max request size, Wi-Fi summary |
+| `device_info` | Board (resolution, touch, camera), firmware, uptime, memory (incl. UI heap), max request size, display geometry, Wi-Fi summary |
 | `wifi_status` | Mode, joined network, IP, RSSI, MACs, hotspot name and clients |
 | `wifi_scan` | Nearby networks with signal, channel and security |
 | `wifi_configure` | Switch to `sta` (join `ssid`/`password`) or `ap` (`ap_ssid`/`ap_password`); applied ~1 s after replying |
 | `wifi_forget` | Forget the saved network and switch to the hotspot |
+| `ui_render` | Create widgets from a JSON tree (`replace` or `append` under a parent) |
+| `ui_update` | Change props of one widget (`id` + `props`) or many (`updates[]`) |
+| `ui_delete` | Delete widgets by `id` / `ids[]` |
+| `ui_clear` | Remove all widgets, optional `bg_color` |
+| `ui_get_tree` | Widget tree with absolute geometry and current values |
+| `ui_list_widgets` | Widget types, props, style keys, selectors, fonts, symbols, limits, display |
 
-### LVGL widgets (planned)
+### LVGL widgets
 
-- `ui_render` builds a screen from a JSON widget tree; `ui_update`, `ui_delete`,
-  `ui_clear`, `ui_get_tree`, `ui_widget_call` and `ui_animate` modify it.
-- Targets **every LVGL 9.4 widget**: labels, buttons, sliders, arcs, bars,
-  switches, checkboxes, dropdowns, rollers, charts, tables, lists, tab views,
-  menus, message boxes, keyboards, text areas, images, LEDs, spinners, scales,
-  canvases and more. `ui_list_widgets` lets the LLM discover what is compiled in.
-- Styles, flex and grid layouts, and size units: pixels, percent, `content`,
-  `fill`.
-- `ui_screenshot` returns a JPEG so the LLM can check its own result.
-- LVGL memory, draw buffers, canvases and images live in **PSRAM** when the
-  board has it.
+The LLM draws on a dedicated app screen whose content area starts below the
+toolbar; the first `ui_render`/`ui_update` switches to it (reset the device to
+return to the home screen).
+
+```json
+{"widgets": [{"type": "container", "w": "fill", "h": "fill", "flow": "column", "gap": 8,
+  "children": [
+    {"type": "label", "id": "title", "text": "{home} Living room",
+     "style": {"font_size": 24, "text_color": "#FF8C00"}},
+    {"type": "bar", "id": "hum", "w": "fill", "value": 55},
+    {"type": "button", "id": "go", "text": "{ok} Apply", "w": "fill"}]}]}
+```
+
+- Widgets: `container`, `obj`, `label`, `span`, `textarea`, `arclabel`,
+  `button`, `buttonmatrix`, `checkbox`, `switch`, `bar`, `slider`, `arc`,
+  `spinbox`, `scale`, `led`, `spinner`. Only types compiled into LVGL are offered.
+- Common props: geometry (`x y w h min_w max_w min_h max_h align`) in pixels,
+  `"N%"`, `"content"` or `"fill"`; flags (`hidden clickable scrollable checked
+  disabled state`); flex (`flow` incl. orientation-aware `auto`, `gap`,
+  `flex_align`, `cross_align`, `flex_grow`) and grid (`grid` + `cell`).
+- `style` sets main-part styles; `styles` targets `part[:state]` selectors such
+  as `indicator` or `main:pressed`. Colors are `#RRGGBB`, `#RGB` or basic
+  names; `font_size` picks the nearest compiled Montserrat size.
+- Text may contain `{symbol}` names (`{wifi}`, `{ok}`, `{home}`, ...).
+- Unknown props and bad values produce warnings while the rest is applied;
+  unknown types, duplicate ids and limit violations (`UI_ENGINE_MAX_NODES`,
+  `UI_ENGINE_MAX_DEPTH` in menuconfig) fail the call with nothing changed.
+- LVGL's heap uses PSRAM (`LV_USE_CUSTOM_MALLOC`); usage is reported by
+  `device_info` (`memory.ui_heap`). 200 re-renders of a 15-widget dashboard
+  showed no growth.
+- Planned: remaining widgets (dropdown, roller, chart, table, list, tabview,
+  menu, msgbox, keyboard, image, ...), `ui_widget_call`, `ui_animate`,
+  `ui_screenshot`.
 
 ### Canvas drawing (planned)
 
@@ -257,6 +286,8 @@ components/
     widgets/ui_action_button.c  Symbol + caption button
     screens/screen_home.c       Home screen (Wi-Fi / MCP buttons, MCP URL)
     screens/screen_wifi.c       Wi-Fi configuration screen
+    ui_lv_mem.c                 LVGL heap in PSRAM
+    engine/                     JSON UI engine used by the ui_* tools (core, props, styles, widgets)
   wifi_manager/                 STA / soft-AP manager with NVS persistence
 boards/
   waveshare_p4_lcd35/

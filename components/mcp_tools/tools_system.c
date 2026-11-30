@@ -8,6 +8,7 @@
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
 #include "esp_heap_caps.h"
+#include "ui_engine.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -72,6 +73,15 @@ static esp_err_t tool_device_info(const cJSON *args, mcp_result_t *res)
     cJSON_AddNumberToObject(m, "psram_largest_block",
                             heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
     cJSON_AddNumberToObject(m, "max_request_bytes", (double)CONFIG_MCP_MAX_BODY_KB * 1024);
+    size_t lv_used, lv_max, lv_blocks, lv_fail;
+    ui_engine_lv_mem_stats(&lv_used, &lv_max, &lv_blocks, &lv_fail);
+    cJSON *lv = cJSON_AddObjectToObject(m, "ui_heap");
+    cJSON_AddNumberToObject(lv, "used", lv_used);
+    cJSON_AddNumberToObject(lv, "max_used", lv_max);
+    cJSON_AddNumberToObject(lv, "blocks", lv_blocks);
+    cJSON_AddNumberToObject(lv, "failed_allocs", lv_fail);
+
+    cJSON_AddItemToObject(o, "display", ui_engine_display_info());
 
     cJSON *w = cJSON_AddObjectToObject(o, "wifi");
     cJSON_AddStringToObject(w, "mode", wifi_manager_mode_name(st.mode));
@@ -87,7 +97,8 @@ static const mcp_tool_t TOOLS[] = {
     {
         .name = "device_info",
         .description = "Returns the board (display size, touch, camera), firmware version, "
-                       "uptime, free memory, the maximum request size and a Wi-Fi summary.",
+                       "uptime, free memory (incl. UI heap), the maximum request size, display "
+                       "geometry (content = area usable by ui_render) and a Wi-Fi summary.",
         .input_schema = "{\"type\":\"object\",\"properties\":{}}",
         .fn = tool_device_info,
     },

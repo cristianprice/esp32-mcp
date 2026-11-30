@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include "lvgl.h"
 #include "ui.h"
 
 /**
@@ -30,3 +31,6 @@ void ui_show_wifi(void);
 
 /** @brief Returns to the home screen, deleting the current screen. Lock must be held. */
 void ui_show_home(void);
+
+/** The persistent home screen (never deleted). */
+lv_obj_t *ui_home_screen(void);

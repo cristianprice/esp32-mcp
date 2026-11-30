@@ -5,6 +5,12 @@
 #   widgets/ui_action_button.c   square symbol + caption button
 #   screens/screen_home.c        home screen (Wi-Fi config, MCP start/stop)
 #   screens/screen_wifi.c        Wi-Fi config: join (scan/password) and hotspot tabs
+#   ui_lv_mem.c                  LVGL heap in PSRAM (LV_USE_CUSTOM_MALLOC)
+#   engine/ue_core.c             JSON UI engine (ui_engine.h): render/update/delete/tree
+#   engine/ue_props.c            common node props: geometry, flags, flex/grid layout
+#   engine/ue_style.c            style props, colors, fonts, {symbol} text
+#   engine/ue_w_basic.c          containers, text, buttons, checkbox, switch
+#   engine/ue_w_value.c          bar, slider, arc, spinbox, scale, led, spinner
 # Only include/ is public; priv_include/ is shared between the units above.
 # LVGL comes from idf_component.yml (managed dependency).
 idf_component_register(SRCS "ui.c"
@@ -13,7 +19,13 @@ idf_component_register(SRCS "ui.c"
                             "widgets/ui_action_button.c"
                             "screens/screen_home.c"
                             "screens/screen_wifi.c"
+                            "ui_lv_mem.c"
+                            "engine/ue_core.c"
+                            "engine/ue_props.c"
+                            "engine/ue_style.c"
+                            "engine/ue_w_basic.c"
+                            "engine/ue_w_value.c"
                        INCLUDE_DIRS "include"
-                       PRIV_INCLUDE_DIRS "priv_include"
-                       REQUIRES board_api
-                       PRIV_REQUIRES log wifi_manager)
+                       PRIV_INCLUDE_DIRS "priv_include" "engine"
+                       REQUIRES board_api json
+                       PRIV_REQUIRES log wifi_manager heap esp_timer)

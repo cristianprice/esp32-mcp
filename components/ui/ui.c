@@ -77,6 +77,11 @@ void ui_show_wifi(void)
     lv_screen_load_anim(screen_wifi_create(), LV_SCREEN_LOAD_ANIM_MOVE_LEFT, SCREEN_ANIM_MS, 0, false);
 }
 
+lv_obj_t *ui_home_screen(void)
+{
+    return s_home;
+}
+
 void ui_show_home(void)
 {
     /* auto_del: the screen being left is deleted once the slide finishes. */
