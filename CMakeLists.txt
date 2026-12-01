@@ -25,6 +25,11 @@ list(APPEND EXTRA_COMPONENT_DIRS "${MCP_BOARD_COMPONENT_DIR}")
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
+# Keep the reference P4 lock intact when resolving dependencies for another board.
+if(NOT MCP_BOARD STREQUAL "waveshare_p4_lcd35")
+    idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_LIST_DIR}/boards/${MCP_BOARD}/dependencies.lock")
+endif()
+
 # Workaround: esp_lvgl_adapter 0.6.4 display_bridge_common.c uses this macro on PPA targets (P4)
 # without including lvgl_port_alignment.h. Same value as the header default (guarded by #ifndef),
 # so it is harmless once the upstream include is fixed; remove it then.

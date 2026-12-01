@@ -233,7 +233,7 @@ void app_main(void)
         ESP_LOGE(TAG, "MCP control task not created");
     } else {
         err = board_power_start(on_power_button, NULL);
-        if (err != ESP_OK) {
+        if (err != ESP_OK && err != ESP_ERR_NOT_SUPPORTED) {
             ESP_LOGE(TAG, "power button unavailable: %s", esp_err_to_name(err));
         }
     }

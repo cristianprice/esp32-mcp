@@ -7,13 +7,14 @@ An LLM agent (Copilot CLI, Claude, MCP Inspector, …) connects over Wi-Fi and c
 - **draw freely on an LVGL canvas** (shapes, gradients, text, images, raw pixels);
 - arrange content for the current **screen orientation and resolution**;
 - receive **touch events** from what it drew;
-- take **photos with the camera** and look at them;
+- take **photos with the camera** on the P4 and look at them;
 - configure the device's **Wi-Fi**: join a hotspot or create one.
 
 The reference hardware is the
 [Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-3.5).
-The code is written against a small board abstraction layer, so it also targets
-**ESP32-S3** boards and **other display resolutions**.
+The **Waveshare ESP32-S3-Touch-LCD-7** is also supported and verified on hardware.
+A small board abstraction layer keeps the UI and MCP tools portable across
+both boards and their different display resolutions.
 
 > **Status:** early development. See [Feature status](#feature-status) for what
 > works today and what is planned.
@@ -48,6 +49,21 @@ The code is written against a small board abstraction layer, so it also targets
 | Camera | MIPI-CSI connector (OV5647 supported by the vendor examples) |
 | Other | Backlight control, microSD, audio codec, USB |
 
+### Waveshare ESP32-S3-Touch-LCD-7
+
+The [**Waveshare ESP32-S3-Touch-LCD-7**](https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-7)
+(original model, not 7B) has a dedicated
+`waveshare_s3_lcd7` profile: 800×480 RGB565 display, GT911 touch, CH422G I/O
+expander, native Wi-Fi, 16 MB flash and 8 MB octal PSRAM. It has no camera or
+software power-off. Its backlight is on/off only: brightness 0 turns it off;
+values 1–100 turn it fully on and are reported as 100.
+
+The RGB port uses a PSRAM framebuffer with internal DMA bounce buffers and
+partial LVGL draw buffers. A board-owned LVGL task/recursive lock and software
+rotation keep the RGB panel in its native geometry at all four orientations.
+This initial port does not synchronize updates to VSYNC to eliminate tearing.
+The request limit is 512 KB and the graphics buffer budget is 4 MB.
+
 ### Other boards
 
 Any ESP32-S3 board with a display (and optionally a camera and touch) can be
@@ -72,11 +88,11 @@ features a board does not have (for example, no camera tools without a camera).
 | UI engine + tools (`ui_render`, `ui_update`, `ui_delete`, `ui_clear`, `ui_get_tree`, `ui_list_widgets`), LVGL heap in PSRAM | ✅ Done, verified on hardware |
 | Remaining LVGL widgets, `ui_widget_call`, `ui_animate` | ✅ Done, verified on hardware (32 widget types) |
 | Canvas drawing, bulk pixels, PNG/JPEG/BMP images, JPEG screenshots | ✅ Done, verified on hardware |
-| PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
+| P4 PWR button: PMIC power-off / press again to boot | ✅ Done, verified on hardware |
 | Display rotation/brightness, adaptive flex layouts, canvas scaling, layout diagnostics | ✅ Done, verified on hardware |
 | Touch events for the LLM | ✅ Done, verified on hardware |
-| Camera capture tools (`camera_capture`, `camera_status`) | ✅ Done, verified on hardware (OV5647) |
-| ESP32-S3 board port | 📋 Planned |
+| P4 camera capture tools (`camera_capture`, `camera_status`) | ✅ Done, verified on hardware (OV5647); hidden on S3 |
+| Waveshare ESP32-S3-Touch-LCD-7 board port | ✅ Done, verified on hardware (display, touch, Wi-Fi, MCP, rotation, graphics) |
 
 ---
 
@@ -84,7 +100,7 @@ features a board does not have (for example, no camera tools without a camera).
 
 ### On-device UI
 
-- **PWR button:** press and release to power the board off through the AXP2101
+- **P4 PWR button:** press and release to power the board off through the AXP2101
   PMIC; press again to boot. Wi-Fi settings survive, but the UI starts fresh.
   A button held during boot is ignored until released. The hardware long-press
   shutdown remains available. This is power-off, not ESP32 deep sleep: PWR is
@@ -418,6 +434,9 @@ boards/
   waveshare_p4_lcd35/
     sdkconfig.defaults          Board Kconfig (P4 rev3, PSRAM 200 MHz, flash, cache)
     board/                      board_api implementation using the Waveshare BSP
+  waveshare_s3_lcd7/
+    sdkconfig.defaults          S3 N16R8, RGB DMA/cache settings, bounded memory
+    board/                      RGB display, GT911 touch, CH422G, LVGL task/rotation
   generic_s3/
     sdkconfig.defaults          ESP32-S3 Kconfig (octal PSRAM, flash)
 ```
@@ -441,6 +460,7 @@ Component Manager on the first build.
 | Environment | Board | Notes |
 | --- | --- | --- |
 | `waveshare_p4_lcd35` | Waveshare ESP32-P4-WIFI6-Touch-LCD-3.5 | Reference board, default |
+| `waveshare_s3_lcd7` | Waveshare ESP32-S3-Touch-LCD-7 | Original 800×480 touch model, CH422G, N16R8; not 7B |
 | `generic_s3` | ESP32-S3 with 16 MB flash and 8 MB octal PSRAM | Board port not written yet; the build stops with a clear error |
 
 ### Commands
@@ -449,7 +469,26 @@ Component Manager on the first build.
 pio run -e waveshare_p4_lcd35                  # build
 pio run -e waveshare_p4_lcd35 -t upload        # build and flash (/dev/ttyACM0)
 pio device monitor -e waveshare_p4_lcd35       # serial log at 115200 baud
+
+pio run -e waveshare_s3_lcd7                  # build the 7-inch S3 port
+pio run -e waveshare_s3_lcd7 -t upload        # flash (override port with --upload-port)
+pio device monitor -e waveshare_s3_lcd7       # USB Serial/JTAG console
 ```
+
+For the S3, enter download mode by holding BOOT while pressing/releasing RESET,
+then releasing BOOT. If USB is not detected, hold BOOT while connecting the USB
+cable instead. After flashing, press RESET if it remains in download mode.
+The USB device name may change between the USB-to-UART and native USB connectors;
+check `/dev/serial/by-id/` rather than assuming `/dev/ttyACM0` is the same board.
+If native USB stays in download mode after upload, an esptool watchdog reset
+can start the application:
+
+```bash
+esptool --port /dev/ttyACM0 --before no-reset --after watchdog-reset chip-id
+```
+
+Opening the native USB serial console can reset this board. Attach logging
+before tapping **Start MCP**, then keep that connection open during live tests.
 
 Builds are incremental; a clean build (`pio run -t clean`) is only needed after
 changing the board profile or when the build directory is corrupted.
@@ -458,6 +497,9 @@ changing the board profile or when the build directory is corrupted.
 
 - **New component directory:** PlatformIO only re-runs CMake when top-level build
   files change. After adding a component, run `touch CMakeLists.txt`.
+- **Board dependencies:** P4 keeps the root `dependencies.lock`; other ports use
+  `boards/<board>/dependencies.lock`. Builds in the same checkout must run
+  sequentially because ESP-IDF shares the generated `managed_components/` folder.
 - **New Kconfig defaults:** defaults only fill options that are missing from
   `sdkconfig.<env>`. To apply changed defaults, delete `sdkconfig.<env>` (this
   causes a full rebuild).
@@ -469,6 +511,31 @@ changing the board profile or when the build directory is corrupted.
   its own names (`board_ipa_config.c`) and starts the ISP pipeline itself.
 - **App partition:** the application lives in an `ota_0` partition at
   `0x20000`, because PlatformIO takes the upload address from `ota_0`.
+
+### Tests
+
+Both board environments build successfully. The S3 port passed all 32 host/live
+checks, covering screenshots, graphics, all four rotations, responsive layouts,
+backlight control and camera-tool filtering. Physical button and slider events
+were also verified with the screen rotated 180 degrees.
+
+Run host-side driver and tool-schema tests with:
+
+```bash
+python -m unittest discover -s test -v
+```
+
+Without `ESP32_MCP_URL`, live device checks are skipped.
+
+For live display, graphics and orientation checks, install Pillow in your test
+environment, start MCP on the device, then run:
+
+```bash
+ESP32_MCP_URL=http://<device-ip>/mcp python -m unittest discover -s test -v
+```
+
+Live tests replace the on-device UI. Physical touch alignment and visible panel
+output still need checking on the board; a screenshot alone cannot verify them.
 
 ---
 

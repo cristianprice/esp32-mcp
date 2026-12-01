@@ -41,7 +41,7 @@ class ResponsiveIntegrationTests(unittest.TestCase):
         }})
         baseline = self.metadata("ui_get_tree", {"id": "first"})["w"]
         for rotation in (270, 0, 90, 180, 270, 0):
-            self.rotate(rotation)
+            self.rotate((rotation + self.portrait_rotation) % 360)
             wide = bool(rotation % 180)
             first = self.metadata("ui_get_tree", {"id": "first"})
             note = self.metadata("ui_get_tree", {"id": "note"})
@@ -60,21 +60,21 @@ class ResponsiveIntegrationTests(unittest.TestCase):
             {"type": "label", "id": "implicit", "y": 120,
              "landscape": {"text": "ONLY WIDE"}},
         ]})
-        self.rotate(270)
+        self.rotate(self.landscape_rotation)
         self.call("ui_update", {"id": "caption", "props": {"text": "UPDATED"}})
         self.call("ui_update", {"id": "level", "props": {"value": 73}})
         self.assertEqual(self.metadata("ui_get_tree", {"id": "caption"})["text"], "WIDE")
-        self.rotate(0)
+        self.rotate(self.portrait_rotation)
         self.assertEqual(self.metadata("ui_get_tree", {"id": "caption"})["text"], "UPDATED")
         self.assertEqual(self.metadata("ui_get_tree", {"id": "level"})["value"], 73)
         self.assertEqual(self.metadata("ui_get_tree", {"id": "implicit"})["text"], "")
-        self.rotate(270)
+        self.rotate(self.landscape_rotation)
         self.call("ui_update", {"id": "caption", "props": {"landscape": {}}})
         self.assertEqual(self.metadata("ui_get_tree", {"id": "caption"})["text"], "UPDATED")
         self.call("ui_update", {"id": "caption", "props": {"portrait": {"text": "NARROW"}}})
-        self.rotate(0)
+        self.rotate(self.portrait_rotation)
         self.assertEqual(self.metadata("ui_get_tree", {"id": "caption"})["text"], "NARROW")
-        self.rotate(270)
+        self.rotate(self.landscape_rotation)
         self.assertEqual(self.metadata("ui_get_tree", {"id": "caption"})["text"], "UPDATED")
         self.assertEqual(self.metadata("ui_get_tree", {"id": "level"})["value"], 73)
 
@@ -93,12 +93,12 @@ class ResponsiveIntegrationTests(unittest.TestCase):
         }
         self.call("ui_render", {"widgets": node})
         for _ in range(4):
-            self.rotate(270)
+            self.rotate(self.landscape_rotation)
             first = self.metadata("ui_get_tree", {"id": "cell0"})
             last = self.metadata("ui_get_tree", {"id": "cell2"})
             self.assertEqual(first["y"], last["y"])
             self.assertGreater(last["x"], first["x"])
-            self.rotate(0)
+            self.rotate(self.portrait_rotation)
             first = self.metadata("ui_get_tree", {"id": "cell0"})
             last = self.metadata("ui_get_tree", {"id": "cell2"})
             self.assertEqual(first["x"], last["x"])
@@ -111,8 +111,8 @@ class ResponsiveIntegrationTests(unittest.TestCase):
                 {"type": "obj", "id": "right", "w": 40, "h": 40, "cell": {"col": 1}},
             ],
         }})
-        self.rotate(270)
-        self.rotate(0)
+        self.rotate(self.landscape_rotation)
+        self.rotate(self.portrait_rotation)
         left = self.metadata("ui_get_tree", {"id": "left"})
         right = self.metadata("ui_get_tree", {"id": "right"})
         self.assertEqual(left["x"], right["x"])
@@ -145,13 +145,13 @@ class ResponsiveIntegrationTests(unittest.TestCase):
             ],
         }})
         self.call("canvas_draw", {"id": "art", "ops": [{"op": "fill", "color": "#ff0000"}]})
-        self.rotate(270)
+        self.rotate(self.landscape_rotation)
         image, _ = self.capture(id="art")
         self.assertEqual(image.size, (40, 80))
         self.assert_color(image, (20, 40), (255, 0, 0))
         frame = self.metadata("ui_get_tree", {"id": "frame"})
         self.assertEqual((frame["w"], frame["h"]), (300, 200))
-        self.rotate(0)
+        self.rotate(self.portrait_rotation)
         image, _ = self.capture(id="art")
         self.assertAlmostEqual(image.width / image.height, 0.5, delta=0.01)
         self.assertGreater(image.height, 200)
@@ -166,8 +166,8 @@ class ResponsiveIntegrationTests(unittest.TestCase):
                               "style": {"pad_all": 12, "text_color": "#8866ff"},
                               "styles": {"main:pressed": {"text_color": "#ffffff"}}},
             }})
-            self.rotate(270)
-            self.rotate(0)
+            self.rotate(self.landscape_rotation)
+            self.rotate(self.portrait_rotation)
             self.call("ui_update", {"id": "test", "props": {"landscape": {}}})
             self.call("ui_clear")
             if i >= 8:

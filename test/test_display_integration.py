@@ -20,6 +20,9 @@ class DisplayIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         gfx.GraphicsIntegrationTests.setUpClass.__func__(cls)
         cls.initial = cls().metadata("display_get")
+        board = cls().metadata("device_info")["board"]
+        cls.portrait_rotation = 0 if board["width"] <= board["height"] else 90
+        cls.landscape_rotation = (cls.portrait_rotation + 270) % 360
 
     @classmethod
     def tearDownClass(cls):
@@ -29,7 +32,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         })
 
     def setUp(self):
-        self.call("display_set", {"rotation": 0, "persist": False})
+        self.call("display_set", {"rotation": self.portrait_rotation, "persist": False})
         self.call("ui_clear")
 
     def tearDown(self):
@@ -40,6 +43,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         return self.metadata("display_set", {"rotation": rotation, "persist": False})
 
     def test_geometry_capture_and_rotated_events(self):
+        self.rotate(0)
         before = self.metadata("ui_get_events")["next"]
         portrait = self.metadata("display_get")
         for rotation in (90, 180, 270, 0):
@@ -65,7 +69,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         ]})
         baseline = None
         for _ in range(3):
-            for rotation in (90, 0):
+            for rotation in (self.landscape_rotation, self.portrait_rotation):
                 display = self.rotate(rotation)
                 image, _ = self.capture()
                 self.assertLessEqual(image.width, display["content"]["w"])
@@ -78,7 +82,7 @@ class DisplayIntegrationTests(unittest.TestCase):
             else:
                 self.assertEqual(self.used(), baseline)
         self.call("canvas_draw", {"ops": [{"op": "fill", "color": "#0000ff"}]})
-        self.rotate(90)
+        self.rotate(self.landscape_rotation)
         image, _ = self.capture()
         self.assert_color(image, (image.width // 2, image.height // 2), (0, 0, 255))
         self.call("ui_clear")
@@ -86,21 +90,21 @@ class DisplayIntegrationTests(unittest.TestCase):
 
     def test_keep_clear_and_alpha_canvas_rotation(self):
         self.create(w=80, h=40, on_rotate="keep", bg="#ff0000")
-        display = self.rotate(90)
+        display = self.rotate(self.landscape_rotation)
         image, _ = self.capture()
         self.assertEqual(image.size, (80, 40))
         tree = self.metadata("ui_get_tree", {"id": "canvas"})
         self.assertEqual(tree["x"], (display["width"] - 80) // 2)
         self.assert_color(image, (40, 20), (255, 0, 0))
         self.call("ui_update", {"id": "canvas", "props": {"on_rotate": "clear"}})
-        display = self.rotate(0)
+        display = self.rotate(self.portrait_rotation)
         image, _ = self.capture()
         self.assertEqual(image.size, (display["content"]["w"], display["content"]["h"]))
         self.assert_color(image, (40, 20), (0, 0, 0))
         self.call("ui_clear")
         self.create(w=32, h=32, format="argb8888", bg="transparent")
         self.call("canvas_set_pixels", {"w": 1, "h": 1, "scale": 32, "rows": [["#ff0000"]]})
-        self.rotate(90)
+        self.rotate(self.landscape_rotation)
         image, _ = self.capture()
         self.assert_color(image, (image.width // 2, image.height // 2), (255, 0, 0))
 
@@ -116,7 +120,7 @@ class DisplayIntegrationTests(unittest.TestCase):
         two = self.metadata("ui_get_tree", {"id": "two"})
         self.assertEqual(one["x"], two["x"])
         self.assertGreater(two["y"], one["y"])
-        self.rotate(90)
+        self.rotate(self.landscape_rotation)
         one = self.metadata("ui_get_tree", {"id": "one"})
         two = self.metadata("ui_get_tree", {"id": "two"})
         self.assertEqual(one["y"], two["y"])
